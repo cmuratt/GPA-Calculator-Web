@@ -3,7 +3,7 @@
 // Offline support with network-first strategy
 // ============================================
 
-const CACHE_NAME = 'gpa-calc-v7';
+const CACHE_NAME = 'gpa-calc-v8';
 const ASSETS = [
     './',
     './index.html',
@@ -18,7 +18,7 @@ const ASSETS = [
 self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then(cache => cache.addAll(ASSETS))
+            .then(cache => cache.addAll(ASSETS.map(url => new Request(url, { cache: 'reload' }))))
             .then(() => self.skipWaiting())
     );
 });
@@ -37,8 +37,10 @@ self.addEventListener('activate', (event) => {
 
 // Fetch — network first, fall back to cache (ensures updates arrive)
 self.addEventListener('fetch', (event) => {
+    // Own files: always ask the server, GitHub Pages lets the browser reuse them for 10 minutes
+    const sameOrigin = new URL(event.request.url).origin === self.location.origin;
     event.respondWith(
-        fetch(event.request)
+        fetch(event.request, sameOrigin ? { cache: 'no-cache' } : {})
             .then(response => {
                 // Cache successful responses
                 if (response.status === 200) {
