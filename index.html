@@ -260,6 +260,13 @@
             </div>
         </div>
 
+        <div class="projected-gpa-banner" id="projected-gpa-banner">
+            <span class="projected-label">New Projected GPA</span>
+            <span class="projected-before" id="projected-gpa-before"></span>
+            <span class="projected-value" id="projected-gpa-value">0.00</span>
+            <span class="projected-change" id="projected-gpa-change"></span>
+        </div>
+
         <div class="course-input-bar" id="guest-input-bar">
             <div class="input-row">
                 <div class="input-group">
@@ -285,14 +292,6 @@
                 <button id="btn-guest-add" disabled class="btn-primary" onclick="app.addCourseToGuest()">Add</button>
                 <button id="btn-guest-update" disabled class="btn-secondary" onclick="app.updateCourseInGuest()">Update</button>
                 <button id="btn-guest-delete" disabled class="btn-danger-sm" onclick="app.deleteCourseFromGuest()">Delete</button>
-                <div class="term-gpa">
-                    <span class="gpa-label">PROJECTED GPA</span>
-                    <div class="projected-row">
-                        <span class="projected-before" id="projected-gpa-before"></span>
-                        <span class="gpa-value" id="projected-gpa-value">0.00</span>
-                    </div>
-                    <span class="projected-change" id="projected-gpa-change"></span>
-                </div>
             </div>
         </div>
     </div>
