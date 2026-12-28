@@ -51,6 +51,14 @@
                     <button class="color-dot" data-color="#ec4899" style="--dot-color: #ec4899" onclick="app.setAccentColor('#ec4899')"></button>
                 </div>
             </div>
+            <div class="settings-section">
+                <span class="settings-label">DATA</span>
+                <div class="backup-actions">
+                    <button id="btn-backup" class="btn-action" onclick="app.backupData()">Back up</button>
+                    <button id="btn-restore" class="btn-action" onclick="document.getElementById('restore-file').click()">Restore</button>
+                </div>
+                <input type="file" id="restore-file" accept=".json,application/json" onchange="app.restoreData(this)" hidden>
+            </div>
         </div>
 
         <div class="start-container">
@@ -72,6 +80,11 @@
                 <button id="btn-guest-mode" class="btn-secondary btn-lg" onclick="app.showGuestScreen()">
                     Guest Mode
                 </button>
+            </div>
+            <div id="ios-notice" class="ios-notice">
+                <strong>Keep your courses safe on iPhone</strong>
+                Safari can delete them if you don't visit for a while. Tap Share → Add to Home Screen and always open the app from there.
+                Already added courses here? They won't move by themselves: use Settings → Back up first, then Restore in the app.
             </div>
         </div>
     </div>

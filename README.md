@@ -29,6 +29,10 @@ Ardından tarayıcıda `http://localhost:8000` adresini aç.
 
 Verilerin yalnızca tarayıcının `localStorage` alanında tutulur. Tarayıcı verilerini silersen kayıtların da silinir.
 
+**iPhone/iPad:** Safari, bir süre ziyaret edilmeyen sitelerin verilerini silebilir. Uygulamayı Paylaş → Ana Ekrana Ekle ile kur ve hep oradan aç. Safari'de girdiğin dersler kurulu uygulamaya kendiliğinden geçmez; önce yedek al, sonra uygulamada geri yükle.
+
+**Yedekleme:** Ayarlar → Back up ile dosya oluştur, Restore ile geri yükle. Geri yükleme mevcut verilerin yerine geçer.
+
 ---
 
 Designed by Murat Can IŞIK

@@ -161,8 +161,10 @@ class GPAManager {
             localStorage.setItem('gpa_data', JSON.stringify(data));
             // JSON objects move integer-like keys to the front, so order is stored separately
             localStorage.setItem('gpa_semester_order', JSON.stringify(this.getSemesterNames()));
+            return true;
         } catch (e) {
             console.error('Error saving data:', e);
+            return false;
         }
     }
 
@@ -195,6 +197,38 @@ class GPAManager {
             console.error('Error loading semester order:', e);
         }
         return [...new Set([...order, ...names])];
+    }
+
+    // ── Backup ──
+    exportBackup() {
+        return JSON.stringify({
+            app: 'gpa-calculator',
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            semesters: [...this.semesterMap].map(([name, courses]) => ({ name, courses }))
+        }, null, 2);
+    }
+
+    // Returns a validated Map, or throws. Does not touch current data.
+    parseBackup(text) {
+        const backup = JSON.parse(text);
+        if (backup?.app !== 'gpa-calculator' || backup.version !== 1 || !Array.isArray(backup.semesters)) {
+            throw new Error('Not a GPA Calculator backup');
+        }
+        const map = new Map();
+        for (const { name, courses } of backup.semesters) {
+            if (typeof name !== 'string' || !name || map.has(name) || !Array.isArray(courses)) {
+                throw new Error('Invalid semester in backup');
+            }
+            map.set(name, courses.map(c => {
+                if (typeof c.code !== 'string' || !Number.isInteger(c.credit) ||
+                    !Object.hasOwn(LETTER_GRADES, c.letterGrade)) {
+                    throw new Error('Invalid course in backup');
+                }
+                return new Course(c.code, c.credit, c.letterGrade);
+            }));
+        }
+        return map;
     }
 
     // ── Deep Clone for Scenario Mode ──
@@ -235,6 +269,7 @@ class App {
         this._populateGradeSelects();
         this._bindGuestEvents();
         this._loadSettings();
+        this._protectStorage();
     }
 
     // ── Settings ──
@@ -289,6 +324,95 @@ class App {
         if (accent) {
             this.setAccentColor(accent);
         }
+    }
+
+    // ── Data Safety ──
+    _isIOS() {
+        return /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);  // iPadOS
+    }
+
+    _protectStorage() {
+        // Ask the browser not to evict our data; it may refuse
+        navigator.storage?.persist?.().catch(() => {});
+
+        // Safari deletes site data after 7 days of browser use without a visit;
+        // Home Screen apps have their own counter, so point iOS users there
+        const standalone = navigator.standalone === true ||
+            window.matchMedia('(display-mode: standalone)').matches;
+        if (this._isIOS() && !standalone) {
+            document.getElementById('ios-notice').classList.add('visible');
+        }
+    }
+
+    async backupData() {
+        if (this.manager.getSemesterNames().length === 0) {
+            this._showToast('Nothing to back up yet!', 'error');
+            return;
+        }
+        const name = `gpa-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        const file = new File([this.manager.exportBackup()], name, { type: 'application/json' });
+
+        // Downloads are unreliable in iOS Home Screen apps; the share sheet offers "Save to Files"
+        if (this._isIOS() && navigator.canShare?.({ files: [file] })) {
+            try {
+                await navigator.share({ files: [file] });
+                return;
+            } catch (e) {
+                if (e.name === 'AbortError') return;  // user closed the share sheet
+            }
+        }
+
+        const url = URL.createObjectURL(file);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        this._showToast('Backup file created', 'success');
+    }
+
+    async restoreData(input) {
+        const file = input.files[0];
+        if (!file) return;
+
+        let semesters;
+        try {
+            semesters = this.manager.parseBackup(await file.text());
+        } catch (e) {
+            console.error('Error reading backup:', e);
+            this._showToast('Not a valid backup file!', 'error');
+            return;
+        } finally {
+            input.value = '';  // allow picking the same file again
+        }
+
+        const apply = () => {
+            const previous = this.manager.getSnapshot();
+            this.manager.restoreSnapshot(semesters);
+            if (!this.manager.saveData()) {
+                this.manager.restoreSnapshot(previous);
+                this._showToast('Could not save the backup!', 'error');
+                return;
+            }
+            this.currentSemester = null;
+            this._closeSettings();
+            this._showToast('Backup restored', 'success');
+        };
+
+        if (this.manager.getSemesterNames().length === 0) {
+            apply();
+            return;
+        }
+        this._openModal('Restore Backup', 'Type "RESTORE" to replace current data', '', (text) => {
+            if (text.trim().toUpperCase() === 'RESTORE') {
+                apply();
+            } else {
+                this._showToast('Restore cancelled', 'error');
+            }
+        });
     }
 
     // ── Scenario Mode ──
