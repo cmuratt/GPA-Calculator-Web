@@ -358,6 +358,13 @@ class App {
         body.classList.toggle('light-theme');
         const isLight = body.classList.contains('light-theme');
         localStorage.setItem('gpa_theme', isLight ? 'light' : 'dark');
+        this._updateSystemBarColor();
+    }
+
+    // Android paints its system bars with theme-color: use the page background, not the accent
+    _updateSystemBarColor() {
+        document.querySelector('meta[name="theme-color"]').content =
+            getComputedStyle(document.body).getPropertyValue('--bg-dark').trim();
     }
 
     setAccentColor(color) {
@@ -384,6 +391,7 @@ class App {
         if (theme === 'light') {
             document.body.classList.add('light-theme');
         }
+        this._updateSystemBarColor();
 
         // Accent color
         const accent = localStorage.getItem('gpa_accent');
