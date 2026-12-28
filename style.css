@@ -952,7 +952,8 @@ body.light-theme .theme-toggle-thumb {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 4px 12px;
     padding: 14px 16px;
     background: linear-gradient(135deg, var(--accent-soft), transparent);
     border-top: 1px solid var(--accent-soft);
@@ -972,6 +973,18 @@ body.light-theme .theme-toggle-thumb {
     letter-spacing: -0.02em;
     text-shadow: 0 0 24px var(--accent-glow);
 }
+
+.projected-before,
+.projected-change {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.projected-before:empty,
+.projected-change:empty { display: none; }
+.projected-change.up { color: var(--success); }
+.projected-change.down { color: var(--danger); }
 
 /* ============================================
    MODAL
