@@ -74,9 +74,26 @@
             <h1 class="start-title">GPA Calculator</h1>
             <p class="start-subtitle">Designed by Murat Can IŞIK</p>
             <div class="start-buttons">
-                <button id="btn-saved-profile" class="btn-primary btn-lg" onclick="app.showProfileScreen()">
-                    Saved Profile
-                </button>
+                <div class="profile-card">
+                    <div class="chart-panel">
+                        <div class="chart-header">
+                            <div>
+                                <span class="gpa-label">OVERALL GPA</span>
+                                <span class="gpa-value" id="chart-gpa-value">0.00</span>
+                                <span class="gpa-credits" id="chart-credits"></span>
+                            </div>
+                            <div class="chart-readout">
+                                <span class="chart-semester" id="chart-semester"></span>
+                                <span class="chart-key key-overall" id="chart-overall-text"></span>
+                                <span class="chart-key key-term" id="chart-term-text"></span>
+                            </div>
+                        </div>
+                        <svg id="gpa-chart" role="img" tabindex="0"></svg>
+                    </div>
+                    <button id="btn-saved-profile" class="btn-primary btn-lg" onclick="app.showProfileScreen()">
+                        Saved Profile
+                    </button>
+                </div>
                 <button id="btn-guest-mode" class="btn-secondary btn-lg" onclick="app.showGuestScreen()">
                     Guest Mode
                 </button>
@@ -112,6 +129,7 @@
                 <div class="header-gpa" id="overall-gpa">
                     <span class="gpa-label">OVERALL GPA</span>
                     <span class="gpa-value" id="overall-gpa-value">0.00</span>
+                    <span class="gpa-credits" id="overall-credits"></span>
                 </div>
             </div>
         </header>
@@ -185,6 +203,7 @@
                 <div class="term-gpa">
                     <span class="gpa-label">TERM GPA</span>
                     <span class="gpa-value" id="term-gpa-value">0.00</span>
+                    <span class="gpa-credits" id="term-credits"></span>
                 </div>
             </div>
         </div>
@@ -271,6 +290,7 @@
         <div class="modal-card" onclick="event.stopPropagation()">
             <h3 id="modal-title">Title</h3>
             <div id="modal-body">
+                <p id="modal-message" hidden></p>
                 <input type="text" id="modal-input" placeholder="" autocomplete="off">
             </div>
             <div class="modal-actions">

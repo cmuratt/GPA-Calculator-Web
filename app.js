@@ -18,15 +18,21 @@ const LETTER_GRADES = {
 
 // ── Course Model ──
 class Course {
-    constructor(code, credit, letterGrade) {
+    constructor(code, credit, letterGrade, retaken = false) {
         this.code = code;
         this.credit = credit;
         this.letterGrade = letterGrade;
+        this.retaken = retaken;  // replaced by a later attempt; excluded from GPA and credits
     }
 
     getValue() {
         return LETTER_GRADES[this.letterGrade] ?? 0;
     }
+}
+
+// "BİL 123", "bil123" and "BIL 123" are the same course: ignore case, spaces and Turkish letters
+function courseKey(code) {
+    return code.replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f\s]/g, '').toUpperCase();
 }
 
 // ── GPA Manager (Business Logic) ──
@@ -49,6 +55,7 @@ class GPAManager {
     removeSemester(name) {
         if (this.semesterMap.has(name)) {
             this.semesterMap.delete(name);
+            this.reconcileRetakes();
             this.saveData();
             return true;
         }
@@ -79,72 +86,114 @@ class GPAManager {
     }
 
     // ── Course Operations ──
-    addCourse(semesterName, course) {
+    // `replaced` is a findAttempts() result: those attempts stop counting
+    addCourse(semesterName, course, replaced = []) {
         if (this.semesterMap.has(semesterName)) {
+            replaced.forEach(r => { r.course.retaken = true; });
             this.semesterMap.get(semesterName).push(course);
             this.saveData();
         }
     }
 
+    // Returns the attempts that count again because of the removal
     removeCourse(semesterName, index) {
-        if (this.semesterMap.has(semesterName)) {
-            this.semesterMap.get(semesterName).splice(index, 1);
-            this.saveData();
-        }
+        if (!this.semesterMap.has(semesterName)) return [];
+        this.semesterMap.get(semesterName).splice(index, 1);
+        const reactivated = this.reconcileRetakes();
+        this.saveData();
+        return reactivated;
     }
 
-    updateCourse(semesterName, index, newCode, newCredit, newGrade) {
-        if (this.semesterMap.has(semesterName)) {
-            const courses = this.semesterMap.get(semesterName);
-            if (index >= 0 && index < courses.length) {
-                courses[index].code = newCode;
-                courses[index].credit = newCredit;
-                courses[index].letterGrade = newGrade;
-                this.saveData();
+    updateCourse(semesterName, index, newCode, newCredit, newGrade, replaced = []) {
+        const course = this.getCourses(semesterName)[index];
+        if (!course) return;
+        replaced.forEach(r => { r.course.retaken = true; });
+        course.code = newCode;
+        course.credit = newCredit;
+        course.letterGrade = newGrade;
+        this.reconcileRetakes();
+        this.saveData();
+    }
+
+    // ── Retaken Courses ──
+    // Counting attempts of the same course: [{ semester, course }], oldest semester first
+    findAttempts(code, except = null) {
+        const key = courseKey(code);
+        const found = [];
+        for (const [semester, courses] of this.semesterMap) {
+            for (const course of courses) {
+                if (course !== except && !course.retaken && courseKey(course.code) === key) {
+                    found.push({ semester, course });
+                }
             }
         }
+        return found;
+    }
+
+    // If the attempt that replaced a course is gone, the latest remaining one counts again
+    reconcileRetakes() {
+        const active = new Set();
+        const latestRetaken = new Map();
+        for (const [semester, courses] of this.semesterMap) {
+            for (const course of courses) {
+                const key = courseKey(course.code);
+                if (course.retaken) latestRetaken.set(key, { semester, course });
+                else active.add(key);
+            }
+        }
+        const reactivated = [];
+        for (const [key, entry] of latestRetaken) {
+            if (!active.has(key)) {
+                entry.course.retaken = false;
+                reactivated.push(entry);
+            }
+        }
+        return reactivated;
     }
 
     // ── GPA Calculations ──
     calculateSemesterGPA(semesterName) {
-        const courses = this.semesterMap.get(semesterName);
-        if (!courses || courses.length === 0) return 0.0;
-        return this._calculateGPAForList(courses);
+        return this._totals(this.getCourses(semesterName)).gpa;
+    }
+
+    calculateSemesterCredits(semesterName) {
+        return this._totals(this.getCourses(semesterName)).credits;
     }
 
     calculateTotalCGPA() {
-        let totalPoints = 0;
-        let totalCredits = 0;
-        for (const courses of this.semesterMap.values()) {
-            for (const c of courses) {
-                const value = LETTER_GRADES[c.letterGrade] ?? 0;
-                totalPoints += c.credit * value;
-                totalCredits += c.credit;
-            }
-        }
-        return totalCredits > 0 ? totalPoints / totalCredits : 0.0;
+        return this._totals([...this.semesterMap.values()].flat()).gpa;
+    }
+
+    calculateTotalCredits() {
+        return this._totals([...this.semesterMap.values()].flat()).credits;
     }
 
     calculateProjectedCGPA(currentGPA, currentTotalCredits, newCourses) {
-        let totalPoints = currentGPA * currentTotalCredits;
-        let totalCredits = currentTotalCredits;
-        for (const c of newCourses) {
-            const value = LETTER_GRADES[c.letterGrade] ?? 0;
-            totalPoints += c.credit * value;
-            totalCredits += c.credit;
-        }
-        return totalCredits > 0 ? totalPoints / totalCredits : 0.0;
+        return this._totals(newCourses, currentGPA * currentTotalCredits, currentTotalCredits).gpa;
     }
 
-    _calculateGPAForList(courses) {
-        let totalPoints = 0;
-        let totalCredits = 0;
-        for (const c of courses) {
-            const value = LETTER_GRADES[c.letterGrade] ?? 0;
-            totalPoints += c.credit * value;
-            totalCredits += c.credit;
+    // One entry per semester that has credits: term GPA and overall GPA up to that semester
+    getHistory() {
+        const history = [];
+        let points = 0;
+        let credits = 0;
+        for (const [name, courses] of this.semesterMap) {
+            const term = this._totals(courses);
+            if (term.credits === 0) continue;
+            points += term.points;
+            credits += term.credits;
+            history.push({ name, term: term.gpa, overall: points / credits });
         }
-        return totalCredits > 0 ? totalPoints / totalCredits : 0.0;
+        return history;
+    }
+
+    _totals(courses, points = 0, credits = 0) {
+        for (const c of courses) {
+            if (c.retaken) continue;
+            points += c.credit * (LETTER_GRADES[c.letterGrade] ?? 0);
+            credits += c.credit;
+        }
+        return { points, credits, gpa: credits > 0 ? points / credits : 0 };
     }
 
     // ── Persistence ──
@@ -155,7 +204,8 @@ class GPAManager {
                 data[name] = courses.map(c => ({
                     code: c.code,
                     credit: c.credit,
-                    letterGrade: c.letterGrade
+                    letterGrade: c.letterGrade,
+                    retaken: c.retaken
                 }));
             }
             localStorage.setItem('gpa_data', JSON.stringify(data));
@@ -176,7 +226,7 @@ class GPAManager {
                 this.semesterMap = new Map();
                 for (const name of this._orderedNames(data)) {
                     this.semesterMap.set(name, data[name].map(c =>
-                        new Course(c.code, c.credit, c.letterGrade)
+                        new Course(c.code, c.credit, c.letterGrade, c.retaken === true)
                     ));
                 }
             }
@@ -225,7 +275,7 @@ class GPAManager {
                     !Object.hasOwn(LETTER_GRADES, c.letterGrade)) {
                     throw new Error('Invalid course in backup');
                 }
-                return new Course(c.code, c.credit, c.letterGrade);
+                return new Course(c.code, c.credit, c.letterGrade, c.retaken === true);
             }));
         }
         return map;
@@ -235,7 +285,7 @@ class GPAManager {
     getSnapshot() {
         const snapshot = new Map();
         for (const [name, courses] of this.semesterMap) {
-            snapshot.set(name, courses.map(c => new Course(c.code, c.credit, c.letterGrade)));
+            snapshot.set(name, courses.map(c => new Course(c.code, c.credit, c.letterGrade, c.retaken)));
         }
         return snapshot;
     }
@@ -243,7 +293,7 @@ class GPAManager {
     restoreSnapshot(snapshot) {
         this.semesterMap = new Map();
         for (const [name, courses] of snapshot) {
-            this.semesterMap.set(name, courses.map(c => new Course(c.code, c.credit, c.letterGrade)));
+            this.semesterMap.set(name, courses.map(c => new Course(c.code, c.credit, c.letterGrade, c.retaken)));
         }
     }
 }
@@ -270,6 +320,7 @@ class App {
         this._bindGuestEvents();
         this._loadSettings();
         this._protectStorage();
+        this._renderChart();
     }
 
     // ── Settings ──
@@ -392,6 +443,7 @@ class App {
         const apply = () => {
             const previous = this.manager.getSnapshot();
             this.manager.restoreSnapshot(semesters);
+            this.manager.reconcileRetakes();
             if (!this.manager.saveData()) {
                 this.manager.restoreSnapshot(previous);
                 this._showToast('Could not save the backup!', 'error');
@@ -399,6 +451,7 @@ class App {
             }
             this.currentSemester = null;
             this._closeSettings();
+            this._renderChart();
             this._showToast('Backup restored', 'success');
         };
 
@@ -448,16 +501,7 @@ class App {
 
             // Refresh UI
             this._renderSemesterTabs();
-            const names = this.manager.getSemesterNames();
-            if (names.length > 0) {
-                if (!this.currentSemester || !names.includes(this.currentSemester)) {
-                    this.currentSemester = names[0];
-                }
-                this._selectSemesterTab(this.currentSemester);
-            } else {
-                this.currentSemester = null;
-                this._renderProfileTable();
-            }
+            this._openCurrentSemester();
             this._updateOverallGPA();
 
             this._showToast('Scenario mode OFF — restored original data', 'success');
@@ -472,6 +516,7 @@ class App {
         }
         this._closeSettings();
         this._switchScreen('start-screen');
+        this._renderChart();
     }
 
     showProfileScreen() {
@@ -480,15 +525,20 @@ class App {
         this._renderSemesterTabs();
         this._updateOverallGPA();
 
+        this._openCurrentSemester();
+    }
+
+    // Current semester, else the last viewed one, else the newest
+    _openCurrentSemester() {
         const names = this.manager.getSemesterNames();
-        if (names.length > 0) {
-            if (!this.currentSemester || !names.includes(this.currentSemester)) {
-                this.currentSemester = names[0];
-            }
-            this._selectSemesterTab(this.currentSemester);
+        const name = [this.currentSemester, localStorage.getItem('gpa_last_semester')]
+            .find(n => names.includes(n)) ?? names[names.length - 1];
+        if (name !== undefined) {
+            this._selectSemesterTab(name);
         } else {
             this.currentSemester = null;
             this._renderProfileTable();
+            this._updateTermGPA();
         }
     }
 
@@ -500,6 +550,7 @@ class App {
     }
 
     _switchScreen(screenId) {
+        this._dismissUndo();
         document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
         document.getElementById(screenId).classList.add('active');
         this.selectedProfileRow = -1;
@@ -549,17 +600,12 @@ class App {
         }
         this._openModal('Delete Semester', `Type "DELETE" to confirm deletion of "${this.currentSemester}"`, '', (input) => {
             if (input === 'DELETE') {
+                const undo = this._createUndo();
                 this.manager.removeSemester(this.currentSemester);
-                const names = this.manager.getSemesterNames();
-                this.currentSemester = names.length > 0 ? names[0] : null;
                 this._renderSemesterTabs();
-                if (this.currentSemester) {
-                    this._selectSemesterTab(this.currentSemester);
-                } else {
-                    this._renderProfileTable();
-                }
+                this._openCurrentSemester();
                 this._updateOverallGPA();
-                this._showToast('Semester deleted', 'success');
+                this._showToast('Semester deleted', 'success', undo);
             } else {
                 this._showToast('Deletion cancelled', 'error');
             }
@@ -569,7 +615,7 @@ class App {
     _renderSemesterTabs() {
         const container = document.getElementById('tabs-scroll');
         container.innerHTML = '';
-        const names = this.manager.getSemesterNames();
+        const names = this.manager.getSemesterNames().reverse();  // newest first
 
         names.forEach(name => {
             const btn = document.createElement('button');
@@ -586,6 +632,7 @@ class App {
 
     _selectSemesterTab(name) {
         this.currentSemester = name;
+        localStorage.setItem('gpa_last_semester', name);
         this.selectedProfileRow = -1;
         this._clearProfileInputs();
 
@@ -617,14 +664,29 @@ class App {
         const credit = this._parseCredit(creditStr);
         if (credit === null) { this._showToast('Credit must be 0 or more!', 'error'); return; }
 
-        const course = new Course(code, credit, grade);
-        this.manager.addCourse(this.currentSemester, course);
+        const replaced = this.manager.findAttempts(code);
+        this._confirmRetake(code, grade, replaced, () => {
+            this.manager.addCourse(this.currentSemester, new Course(code, credit, grade), replaced);
 
-        this._renderProfileTable();
-        this._updateTermGPA();
-        this._updateOverallGPA();
-        this._clearProfileInputs();
-        this._showToast(`${code} added`, 'success');
+            this._renderProfileTable();
+            this._updateTermGPA();
+            this._updateOverallGPA();
+            this._clearProfileInputs();
+            this._showToast(`${code} added`, 'success');
+        });
+    }
+
+    // Runs onConfirm directly when the course was not taken before
+    _confirmRetake(code, grade, replaced, onConfirm) {
+        if (replaced.length === 0) {
+            onConfirm();
+            return;
+        }
+        const list = replaced
+            .map(({ semester, course }) => `${course.code} (${course.letterGrade}, ${course.credit} cr) in "${semester}"`)
+            .join(' and ');
+        this._openConfirm('Retaken Course?',
+            `${code} (${grade}) will count instead of ${list}. Are you sure?`, onConfirm);
     }
 
     updateCourseInProfile() {
@@ -641,14 +703,28 @@ class App {
         const credit = this._parseCredit(creditStr);
         if (credit === null) { this._showToast('Credit must be 0 or more!', 'error'); return; }
 
-        this.manager.updateCourse(this.currentSemester, this.selectedProfileRow, code, credit, grade);
+        const index = this.selectedProfileRow;
+        const course = this.manager.getCourses(this.currentSemester)[index];
 
-        this._renderProfileTable();
-        this._updateTermGPA();
-        this._updateOverallGPA();
-        this.selectedProfileRow = -1;
-        this._clearProfileInputs();
-        this._showToast(`${code} updated`, 'success');
+        // A replaced attempt stays replaced. If the code is unchanged, only earlier
+        // semesters can be replaced (duplicates entered before retakes were supported).
+        let replaced = course.retaken ? [] : this.manager.findAttempts(code, course);
+        if (courseKey(course.code) === courseKey(code)) {
+            const names = this.manager.getSemesterNames();
+            const current = names.indexOf(this.currentSemester);
+            replaced = replaced.filter(r => names.indexOf(r.semester) < current);
+        }
+
+        this._confirmRetake(code, grade, replaced, () => {
+            this.manager.updateCourse(this.currentSemester, index, code, credit, grade, replaced);
+
+            this.selectedProfileRow = -1;
+            this._renderProfileTable();
+            this._updateTermGPA();
+            this._updateOverallGPA();
+            this._clearProfileInputs();
+            this._showToast(`${code} updated`, 'success');
+        });
     }
 
     deleteCourseFromProfile() {
@@ -659,14 +735,32 @@ class App {
 
         const courses = this.manager.getCourses(this.currentSemester);
         const code = courses[this.selectedProfileRow]?.code || '';
-        this.manager.removeCourse(this.currentSemester, this.selectedProfileRow);
+        const undo = this._createUndo();
+        const [reactivated] = this.manager.removeCourse(this.currentSemester, this.selectedProfileRow);
 
         this.selectedProfileRow = -1;
         this._renderProfileTable();
         this._updateTermGPA();
         this._updateOverallGPA();
         this._clearProfileInputs();
-        this._showToast(`${code} deleted`, 'success');
+        this._showToast(reactivated
+            ? `${code} deleted, the one in "${reactivated.semester}" counts again`
+            : `${code} deleted`, 'success', undo);
+    }
+
+    // Call before a change. Safe as a full snapshot: any later change shows a new
+    // toast, which removes the Undo button.
+    _createUndo() {
+        const snapshot = this.manager.getSnapshot();
+        const semester = this.currentSemester;
+        return () => {
+            this.manager.restoreSnapshot(snapshot);
+            this.manager.saveData();
+            this.currentSemester = semester;
+            this._renderSemesterTabs();
+            this._openCurrentSemester();
+            this._updateOverallGPA();
+        };
     }
 
     _renderProfileTable() {
@@ -693,10 +787,11 @@ class App {
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td>${this._escapeHtml(course.code)}</td>
-                <td>${course.credit}</td>
+                <td>${course.retaken ? this._retakenBadge(course) : course.credit}</td>
                 <td>${course.letterGrade}</td>
                 <td>${(LETTER_GRADES[course.letterGrade] ?? 0).toFixed(1)}</td>
             `;
+            tr.classList.toggle('retaken', course.retaken);
 
             if (index === this.selectedProfileRow) {
                 tr.classList.add('selected');
@@ -708,6 +803,13 @@ class App {
 
             tbody.appendChild(tr);
         });
+    }
+
+    // Shown in place of the credit: this attempt no longer counts
+    _retakenBadge(course) {
+        const [counting] = this.manager.findAttempts(course.code);
+        const where = counting ? `<small>${this._escapeHtml(counting.semester)}</small>` : '';
+        return `<span class="retaken-badge">Retaken</span>${where}`;
     }
 
     _selectProfileRow(index, course) {
@@ -737,11 +839,77 @@ class App {
             ? this.manager.calculateSemesterGPA(this.currentSemester)
             : 0;
         document.getElementById('term-gpa-value').textContent = val.toFixed(2);
+        document.getElementById('term-credits').textContent =
+            `${this.manager.calculateSemesterCredits(this.currentSemester)} credits`;
     }
 
     _updateOverallGPA() {
         const val = this.manager.calculateTotalCGPA();
         document.getElementById('overall-gpa-value').textContent = val.toFixed(2);
+        document.getElementById('overall-credits').textContent = `${this.manager.calculateTotalCredits()} credits`;
+    }
+
+    // ── GPA Chart (start screen) ──
+    _renderChart() {
+        const history = this.manager.getHistory();
+        document.getElementById('start-screen').classList.toggle('has-chart', history.length > 0);
+        if (history.length === 0) return;
+
+        document.getElementById('chart-gpa-value').textContent = this.manager.calculateTotalCGPA().toFixed(2);
+        document.getElementById('chart-credits').textContent = `${this.manager.calculateTotalCredits()} credits`;
+
+        const W = 320, H = 120, LEFT = 22, RIGHT = 12, TOP = 10, BOTTOM = 10;
+        const min = Math.min(3, Math.floor(Math.min(...history.flatMap(p => [p.term, p.overall]))));
+        const last = history.length - 1;
+        const x = i => last === 0 ? (LEFT + W - RIGHT) / 2 : LEFT + i * (W - LEFT - RIGHT) / last;
+        const y = v => TOP + (4 - v) * (H - TOP - BOTTOM) / (4 - min);
+
+        const svg = document.getElementById('gpa-chart');
+        svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+        svg.setAttribute('aria-label', 'GPA by semester. ' + history
+            .map(p => `${p.name}: term ${p.term.toFixed(2)}, overall ${p.overall.toFixed(2)}`).join('; '));
+        svg.replaceChildren();
+        const add = (tag, className, attrs) => {
+            const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+            el.setAttribute('class', className);
+            for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+            svg.appendChild(el);
+            return el;
+        };
+
+        for (let v = min; v <= 4; v++) {
+            add('line', 'chart-grid', { x1: LEFT, x2: W - RIGHT, y1: y(v), y2: y(v) });
+            add('text', 'chart-tick', { x: LEFT - 8, y: y(v) + 3 }).textContent = v;
+        }
+        const cursor = add('line', 'chart-cursor', { y1: TOP, y2: H - BOTTOM });
+        history.forEach((p, i) => add('circle', 'chart-term', { cx: x(i), cy: y(p.term), r: 4 }));
+        add('polyline', 'chart-overall', { points: history.map((p, i) => `${x(i)},${y(p.overall)}`).join(' ') });
+        const dot = add('circle', 'chart-overall-dot', { r: 5 });
+
+        const select = (i) => {
+            this._chartIndex = i;
+            const p = history[i];
+            cursor.setAttribute('x1', x(i));
+            cursor.setAttribute('x2', x(i));
+            dot.setAttribute('cx', x(i));
+            dot.setAttribute('cy', y(p.overall));
+            document.getElementById('chart-semester').textContent = p.name;
+            document.getElementById('chart-overall-text').textContent = `Overall ${p.overall.toFixed(2)}`;
+            document.getElementById('chart-term-text').textContent = `Term ${p.term.toFixed(2)}`;
+        };
+        select(last);
+
+        // Tap, drag or hover anywhere: nearest semester
+        svg.onpointerdown = svg.onpointermove = (e) => {
+            const box = svg.getBoundingClientRect();
+            const px = (e.clientX - box.left) * W / box.width;
+            const i = last === 0 ? 0 : Math.round((px - LEFT) * last / (W - LEFT - RIGHT));
+            select(Math.max(0, Math.min(last, i)));
+        };
+        svg.onkeydown = (e) => {
+            const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+            if (step) select(Math.max(0, Math.min(last, this._chartIndex + step)));
+        };
     }
 
     // ── Guest Mode ──
@@ -772,13 +940,18 @@ class App {
             return;
         }
 
-        const code = this.guestCourses[this.selectedGuestRow]?.code || '';
-        this.guestCourses.splice(this.selectedGuestRow, 1);
+        const index = this.selectedGuestRow;
+        const [removed] = this.guestCourses.splice(index, 1);
         this.selectedGuestRow = -1;
 
         this._renderGuestTable();
         this._updateProjectedGPA();
-        this._showToast(`${code} deleted`, 'success');
+        this._showToast(`${removed.code} deleted`, 'success', () => {
+            this.guestCourses.splice(index, 0, removed);
+            this.selectedGuestRow = -1;
+            this._renderGuestTable();
+            this._updateProjectedGPA();
+        });
     }
 
     _renderGuestTable() {
@@ -850,17 +1023,34 @@ class App {
 
     // ── Modal ──
     _openModal(title, placeholder, defaultValue, callback) {
+        this._dismissUndo();
         const overlay = document.getElementById('modal-overlay');
         const titleEl = document.getElementById('modal-title');
         const inputEl = document.getElementById('modal-input');
 
         titleEl.textContent = title;
+        document.getElementById('modal-message').hidden = true;
+        inputEl.hidden = false;
         inputEl.placeholder = placeholder;
         inputEl.value = defaultValue;
         this.modalCallback = callback;
 
         overlay.classList.add('active');
         setTimeout(() => inputEl.focus(), 300);
+    }
+
+    // Yes/no question, no text input
+    _openConfirm(title, message, callback) {
+        this._dismissUndo();
+        const messageEl = document.getElementById('modal-message');
+        document.getElementById('modal-title').textContent = title;
+        messageEl.textContent = message;
+        messageEl.hidden = false;
+        document.getElementById('modal-input').hidden = true;
+        this.modalCallback = callback;
+
+        document.activeElement?.blur();  // hide the phone keyboard
+        document.getElementById('modal-overlay').classList.add('active');
     }
 
     closeModal() {
@@ -879,15 +1069,32 @@ class App {
     }
 
     // ── Toast Notification ──
-    _showToast(message, type = '') {
+    _showToast(message, type = '', onUndo = null) {
         const toast = document.getElementById('toast');
         toast.textContent = message;
         toast.className = 'toast visible ' + type;
 
+        if (onUndo) {
+            const btn = document.createElement('button');
+            btn.className = 'toast-undo';
+            btn.textContent = 'Undo';
+            btn.addEventListener('click', () => {
+                onUndo();
+                this._showToast('Restored', 'success');
+            });
+            toast.appendChild(btn);
+            toast.classList.add('has-undo');
+        }
+
         clearTimeout(this._toastTimer);
         this._toastTimer = setTimeout(() => {
             toast.classList.remove('visible');
-        }, 2200);
+        }, onUndo ? 6000 : 2200);
+    }
+
+    _dismissUndo() {
+        const toast = document.getElementById('toast');
+        if (toast.classList.contains('has-undo')) toast.classList.remove('visible');
     }
 
     // ── Utilities ──

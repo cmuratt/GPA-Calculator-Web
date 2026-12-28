@@ -5,6 +5,9 @@
 ## Özellikler
 
 - **Saved Profile:** Dönem ve derslerini kaydet, dönem ve genel ortalamanı gör.
+- **Ortalama grafiği:** Ana ekranda genel ortalamanın dönemlere göre değişimi. Bir döneme dokununca o dönemin değerleri görünür.
+- **Tekrar alınan dersler:** Aynı kodlu bir ders eklenince onay sorulur; eski ders "Retaken" olarak işaretlenir ve ortalamaya girmez. `BİL 123` ile `bil123` aynı ders sayılır.
+- **Geri alma:** Silinen ders veya dönem birkaç saniye içinde "Undo" ile geri getirilebilir.
 - **Scenario modu:** Not veya kredileri geçici olarak değiştirip sonucu dene. Mod kapanınca asıl verilerin geri gelir. Bir dersi hesaba katmamak için kredisini 0 yapabilirsin.
 - **Guest Mode:** Mevcut ortalaman ve toplam kredinle, yeni derslerden sonraki ortalamanı tahmin et.
 - Açık ve koyu tema, altı vurgu rengi.
