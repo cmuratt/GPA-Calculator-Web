@@ -957,6 +957,26 @@ class App {
         this._showToast(`${course.code} updated`, 'success');
     }
 
+    // Courses, current status and half-typed inputs
+    clearGuest() {
+        const gpaInput = document.getElementById('guest-current-gpa');
+        const creditsInput = document.getElementById('guest-current-credits');
+        const courses = this.guestCourses;
+        const gpa = gpaInput.value;
+        const credits = creditsInput.value;
+
+        this.guestCourses = [];
+        gpaInput.value = gpaInput.defaultValue;
+        creditsInput.value = creditsInput.defaultValue;
+        this._refreshGuest();
+        this._showToast('All cleared', 'success', () => {
+            this.guestCourses = courses;
+            gpaInput.value = gpa;
+            creditsInput.value = credits;
+            this._refreshGuest();
+        });
+    }
+
     // Course from the guest inputs, or null (with a message) when the credit is invalid
     _readGuestInputs() {
         const code = document.getElementById('guest-code').value.toUpperCase().trim() || 'NEW';
@@ -1086,8 +1106,10 @@ class App {
         const gpaInput = document.getElementById('guest-current-gpa');
         const creditsInput = document.getElementById('guest-current-credits');
 
-        if (gpaInput) gpaInput.addEventListener('input', () => this._updateProjectedGPA());
-        if (creditsInput) creditsInput.addEventListener('input', () => this._updateProjectedGPA());
+        [gpaInput, creditsInput].forEach(input => input.addEventListener('input', () => {
+            this._dismissUndo();  // undoing "Clear All" would overwrite what is being typed
+            this._updateProjectedGPA();
+        }));
     }
 
     // ── Modal ──
