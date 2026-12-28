@@ -555,6 +555,8 @@ class App {
         document.getElementById(screenId).classList.add('active');
         this.selectedProfileRow = -1;
         this.selectedGuestRow = -1;
+        this._clearProfileInputs();
+        this._clearGuestInputs();
     }
 
     // ── Semester Management ──
@@ -934,24 +936,66 @@ class App {
 
     // ── Guest Mode ──
     addCourseToGuest() {
-        let code = document.getElementById('guest-code').value.toUpperCase().trim();
-        const creditStr = document.getElementById('guest-credit').value;
-        const grade = document.getElementById('guest-grade').value;
+        const course = this._readGuestInputs();
+        if (!course) return;
 
-        if (!code) code = 'NEW';
-        const credit = this._parseCredit(creditStr);
-        if (credit === null) {
-            this._showToast('Credit must be 0 or more!', 'error');
+        this.guestCourses.push(course);
+        this._refreshGuest();
+        this._showToast(`${course.code} added`, 'success');
+    }
+
+    updateCourseInGuest() {
+        if (this.selectedGuestRow === -1) {
+            this._showToast('Select a course to update!', 'error');
             return;
         }
+        const course = this._readGuestInputs();
+        if (!course) return;
 
-        this.guestCourses.push(new Course(code, credit, grade));
+        this.guestCourses[this.selectedGuestRow] = course;
+        this._refreshGuest();
+        this._showToast(`${course.code} updated`, 'success');
+    }
 
+    // Course from the guest inputs, or null (with a message) when the credit is invalid
+    _readGuestInputs() {
+        const code = document.getElementById('guest-code').value.toUpperCase().trim() || 'NEW';
+        const credit = this._parseCredit(document.getElementById('guest-credit').value);
+        if (credit === null) {
+            this._showToast('Credit must be 0 or more!', 'error');
+            return null;
+        }
+        return new Course(code, credit, document.getElementById('guest-grade').value);
+    }
+
+    // Call after guestCourses changes
+    _refreshGuest() {
+        this.selectedGuestRow = -1;
+        this._clearGuestInputs();
         this._renderGuestTable();
         this._updateProjectedGPA();
+    }
+
+    _clearGuestInputs() {
         document.getElementById('guest-code').value = '';
         document.getElementById('guest-credit').value = '';
-        this._showToast(`${code} added`, 'success');
+        document.getElementById('guest-grade').selectedIndex = 0;
+    }
+
+    _selectGuestRow(index, course) {
+        if (this.selectedGuestRow === index) {
+            this.selectedGuestRow = -1;
+            this._clearGuestInputs();
+        } else {
+            this.selectedGuestRow = index;
+            document.getElementById('guest-code').value = course.code;
+            document.getElementById('guest-credit').value = course.credit;
+            document.getElementById('guest-grade').value = course.letterGrade;
+        }
+
+        document.querySelectorAll('#guest-table-body tr').forEach((tr, i) => {
+            tr.classList.toggle('selected', i === this.selectedGuestRow);
+        });
     }
 
     deleteCourseFromGuest() {
@@ -962,15 +1006,10 @@ class App {
 
         const index = this.selectedGuestRow;
         const [removed] = this.guestCourses.splice(index, 1);
-        this.selectedGuestRow = -1;
-
-        this._renderGuestTable();
-        this._updateProjectedGPA();
+        this._refreshGuest();
         this._showToast(`${removed.code} deleted`, 'success', () => {
             this.guestCourses.splice(index, 0, removed);
-            this.selectedGuestRow = -1;
-            this._renderGuestTable();
-            this._updateProjectedGPA();
+            this._refreshGuest();
         });
     }
 
@@ -999,14 +1038,7 @@ class App {
             }
 
             tr.addEventListener('click', () => {
-                if (this.selectedGuestRow === index) {
-                    this.selectedGuestRow = -1;
-                } else {
-                    this.selectedGuestRow = index;
-                }
-                document.querySelectorAll('#guest-table-body tr').forEach((tr, i) => {
-                    tr.classList.toggle('selected', i === this.selectedGuestRow);
-                });
+                this._selectGuestRow(index, course);
             });
 
             tbody.appendChild(tr);
@@ -1181,7 +1213,11 @@ document.getElementById('modal-input').addEventListener('keydown', (e) => {
         el.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                app.addCourseToGuest();
+                if (app.selectedGuestRow !== -1) {
+                    app.updateCourseInGuest();
+                } else {
+                    app.addCourseToGuest();
+                }
             }
         });
     }
