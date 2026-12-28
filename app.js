@@ -318,6 +318,9 @@ class App {
 
         this._populateGradeSelects();
         this._bindGuestEvents();
+        ['profile-code', 'profile-credit', 'guest-code', 'guest-credit'].forEach(id =>
+            document.getElementById(id).addEventListener('input', () => this._updateActionButtons()));
+        this._updateActionButtons();  // the browser may have restored typed text
         this._loadSettings();
         this._protectStorage();
         this._renderChart();
@@ -537,6 +540,8 @@ class App {
             this._selectSemesterTab(name);
         } else {
             this.currentSemester = null;
+            this.selectedProfileRow = -1;
+            this._clearProfileInputs();
             this._renderProfileTable();
             this._updateTermGPA();
         }
@@ -828,12 +833,31 @@ class App {
         document.querySelectorAll('#profile-table-body tr').forEach((tr, i) => {
             tr.classList.toggle('selected', i === this.selectedProfileRow);
         });
+        this._updateActionButtons();
     }
 
     _clearProfileInputs() {
         document.getElementById('profile-code').value = '';
         document.getElementById('profile-credit').value = '';
         document.getElementById('profile-grade').selectedIndex = 0;
+        this._updateActionButtons();
+    }
+
+    // Add needs something typed, Update and Delete need a selected course.
+    // While a course is selected the inputs hold its values, so only Update applies.
+    _updateActionButtons() {
+        const refresh = (screen, selectedRow, addId, updateId, deleteId) => {
+            const selected = selectedRow !== -1;
+            const typed = ['code', 'credit'].some(field => {
+                const input = document.getElementById(`${screen}-${field}`);
+                return input.value.trim() !== '' || input.validity.badInput;
+            });
+            document.getElementById(addId).disabled = selected || !typed;
+            document.getElementById(updateId).disabled = !selected;
+            document.getElementById(deleteId).disabled = !selected;
+        };
+        refresh('profile', this.selectedProfileRow, 'btn-add-course', 'btn-update-course', 'btn-delete-course');
+        refresh('guest', this.selectedGuestRow, 'btn-guest-add', 'btn-guest-update', 'btn-guest-delete');
     }
 
     _updateTermGPA() {
@@ -1000,6 +1024,7 @@ class App {
         document.getElementById('guest-code').value = '';
         document.getElementById('guest-credit').value = '';
         document.getElementById('guest-grade').selectedIndex = 0;
+        this._updateActionButtons();
     }
 
     _selectGuestRow(index, course) {
@@ -1016,6 +1041,7 @@ class App {
         document.querySelectorAll('#guest-table-body tr').forEach((tr, i) => {
             tr.classList.toggle('selected', i === this.selectedGuestRow);
         });
+        this._updateActionButtons();
     }
 
     deleteCourseFromGuest() {
