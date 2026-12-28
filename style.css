@@ -388,7 +388,7 @@ body.light-theme .theme-toggle-thumb {
     color: var(--text-primary);
 }
 
-.chart-key::before {
+.key-overall::before {
     content: '';
     display: inline-block;
     vertical-align: middle;
@@ -396,7 +396,6 @@ body.light-theme .theme-toggle-thumb {
 }
 
 .key-overall::before { width: 12px; height: 2px; background: var(--accent); }
-.key-term::before { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); }
 
 #gpa-chart {
     display: block;
@@ -409,9 +408,9 @@ body.light-theme .theme-toggle-thumb {
 .chart-grid { stroke: var(--border); stroke-width: 1; }
 .chart-cursor { stroke: var(--border-strong); stroke-width: 1; }
 .chart-tick { fill: var(--text-secondary); font-size: 9px; text-anchor: end; }
-.chart-term { fill: var(--text-muted); stroke: var(--bg-panel); stroke-width: 2; }
 .chart-overall { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .chart-overall-dot { fill: var(--accent); stroke: var(--bg-panel); stroke-width: 2; }
+.chart-ring { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 
 /* ── Buttons ── */
 .btn-primary, .btn-secondary, .btn-lg, .btn-action, .btn-danger-sm, .btn-icon-only {

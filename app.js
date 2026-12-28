@@ -859,7 +859,7 @@ class App {
         document.getElementById('chart-credits').textContent = `${this.manager.calculateTotalCredits()} credits`;
 
         const W = 320, H = 120, LEFT = 22, RIGHT = 12, TOP = 10, BOTTOM = 10;
-        const min = Math.min(3, Math.floor(Math.min(...history.flatMap(p => [p.term, p.overall]))));
+        const min = Math.min(3, Math.floor(Math.min(...history.map(p => p.overall))));
         const last = history.length - 1;
         const x = i => last === 0 ? (LEFT + W - RIGHT) / 2 : LEFT + i * (W - LEFT - RIGHT) / last;
         const y = v => TOP + (4 - v) * (H - TOP - BOTTOM) / (4 - min);
@@ -882,17 +882,17 @@ class App {
             add('text', 'chart-tick', { x: LEFT - 8, y: y(v) + 3 }).textContent = v;
         }
         const cursor = add('line', 'chart-cursor', { y1: TOP, y2: H - BOTTOM });
-        history.forEach((p, i) => add('circle', 'chart-term', { cx: x(i), cy: y(p.term), r: 4 }));
-        add('polyline', 'chart-overall', { points: history.map((p, i) => `${x(i)},${y(p.overall)}`).join(' ') });
-        const dot = add('circle', 'chart-overall-dot', { r: 5 });
+        add('path', 'chart-overall', { d: this._smoothPath(history.map((p, i) => [x(i), y(p.overall)])) });
+        history.forEach((p, i) => add('circle', 'chart-overall-dot', { cx: x(i), cy: y(p.overall), r: 4 }));
+        const ring = add('circle', 'chart-ring', { r: 7.5 });
 
         const select = (i) => {
             this._chartIndex = i;
             const p = history[i];
             cursor.setAttribute('x1', x(i));
             cursor.setAttribute('x2', x(i));
-            dot.setAttribute('cx', x(i));
-            dot.setAttribute('cy', y(p.overall));
+            ring.setAttribute('cx', x(i));
+            ring.setAttribute('cy', y(p.overall));
             document.getElementById('chart-semester').textContent = p.name;
             document.getElementById('chart-overall-text').textContent = `Overall ${p.overall.toFixed(2)}`;
             document.getElementById('chart-term-text').textContent = `Term ${p.term.toFixed(2)}`;
@@ -910,6 +910,26 @@ class App {
             const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
             if (step) select(Math.max(0, Math.min(last, this._chartIndex + step)));
         };
+    }
+
+    // Monotone cubic through evenly spaced points: curved, but never above or below the real values
+    _smoothPath(points) {
+        const n = points.length;
+        let d = `M${points[0]}`;
+        if (n < 2) return d;
+        const step = (points[1][0] - points[0][0]) / 3;
+        const delta = points.slice(1).map((p, i) => p[1] - points[i][1]);
+        const slope = points.map((_, i) => {
+            const a = delta[i - 1], b = delta[i];
+            return a * b > 0 ? 2 * a * b / (a + b) : 0;
+        });
+        slope[0] = n === 2 ? delta[0] : (3 * delta[0] - slope[1]) / 2;
+        slope[n - 1] = n === 2 ? delta[0] : (3 * delta[n - 2] - slope[n - 2]) / 2;
+        for (let i = 1; i < n; i++) {
+            const [x0, y0] = points[i - 1], [x1, y1] = points[i];
+            d += `C${x0 + step},${y0 + slope[i - 1] / 3} ${x1 - step},${y1 - slope[i] / 3} ${x1},${y1}`;
+        }
+        return d;
     }
 
     // ── Guest Mode ──
