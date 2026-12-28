@@ -944,6 +944,17 @@ body.light-theme .theme-toggle-thumb {
     font-size: 1.1rem;
 }
 
+.status-inputs input[aria-invalid="true"] { border-color: var(--danger); }
+
+.status-error {
+    margin-top: 8px;
+    font-size: 0.75rem;
+    color: var(--danger);
+    text-align: center;
+}
+
+.status-error:empty { display: none; }
+
 /* ============================================
    PROJECTED GPA BANNER
    ============================================ */

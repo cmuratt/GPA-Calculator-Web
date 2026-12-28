@@ -1051,30 +1051,34 @@ class App {
         beforeEl.textContent = '';
         changeEl.textContent = '';
 
-        try {
-            const gpaText = document.getElementById('guest-current-gpa').value.replace(',', '.');
-            const creditText = document.getElementById('guest-current-credits').value;
+        const gpaInput = document.getElementById('guest-current-gpa');
+        const creditsInput = document.getElementById('guest-current-credits');
+        const errorEl = document.getElementById('guest-status-error');
 
-            const currentGPA = gpaText ? parseFloat(gpaText) : 0;
-            const currentCredits = creditText ? parseInt(creditText) : 0;
+        const currentGPA = Number(gpaInput.value.replace(',', '.'));  // empty counts as 0
+        const currentCredits = Number(creditsInput.value);
+        const gpaValid = currentGPA >= 0 && currentGPA <= 4;
+        // A number input reports unreadable text as '', badInput tells it apart from empty
+        const creditsValid = currentCredits >= 0 && !creditsInput.validity.badInput;
 
-            if (isNaN(currentGPA) || isNaN(currentCredits) || currentGPA < 0 || currentCredits < 0) {
-                document.getElementById('projected-gpa-value').textContent = 'Invalid';
-                return;
-            }
+        gpaInput.setAttribute('aria-invalid', !gpaValid);
+        creditsInput.setAttribute('aria-invalid', !creditsValid);
+        errorEl.textContent = !gpaValid ? 'CGPA must be between 0.00 and 4.00'
+            : !creditsValid ? 'Credits must be 0 or more' : '';
+        if (!gpaValid || !creditsValid) {
+            document.getElementById('projected-gpa-value').textContent = '–';
+            return;
+        }
 
-            const projected = this.manager.calculateProjectedCGPA(currentGPA, currentCredits, this.guestCourses);
-            document.getElementById('projected-gpa-value').textContent = projected.toFixed(2);
-            if (currentCredits > 0 && this.guestCourses.length > 0) {
-                // Difference of the rounded values, so it matches what is shown
-                const change = Math.round(projected.toFixed(2) * 100 - currentGPA.toFixed(2) * 100) / 100;
-                beforeEl.textContent = `${currentGPA.toFixed(2)} →`;
-                changeEl.textContent = `${change > 0 ? '+' : change < 0 ? '−' : ''}${Math.abs(change).toFixed(2)}`;
-                changeEl.classList.toggle('up', change > 0);
-                changeEl.classList.toggle('down', change < 0);
-            }
-        } catch (e) {
-            document.getElementById('projected-gpa-value').textContent = 'Error';
+        const projected = this.manager.calculateProjectedCGPA(currentGPA, currentCredits, this.guestCourses);
+        document.getElementById('projected-gpa-value').textContent = projected.toFixed(2);
+        if (currentCredits > 0 && this.guestCourses.length > 0) {
+            // Difference of the rounded values, so it matches what is shown
+            const change = Math.round(projected.toFixed(2) * 100 - currentGPA.toFixed(2) * 100) / 100;
+            beforeEl.textContent = `${currentGPA.toFixed(2)} →`;
+            changeEl.textContent = `${change > 0 ? '+' : change < 0 ? '−' : ''}${Math.abs(change).toFixed(2)}`;
+            changeEl.classList.toggle('up', change > 0);
+            changeEl.classList.toggle('down', change < 0);
         }
     }
 
