@@ -32,14 +32,14 @@ class Course {
 // ── GPA Manager (Business Logic) ──
 class GPAManager {
     constructor() {
-        this.semesterMap = {};  // { semesterName: [Course, ...] }
+        this.semesterMap = new Map();  // semesterName -> [Course, ...] (Map keeps insertion order, even for names like "1")
         this.loadData();
     }
 
     // ── Semester Operations ──
     addSemester(name) {
-        if (name && !this.semesterMap.hasOwnProperty(name)) {
-            this.semesterMap[name] = [];
+        if (name && !this.semesterMap.has(name)) {
+            this.semesterMap.set(name, []);
             this.saveData();
             return true;
         }
@@ -47,8 +47,8 @@ class GPAManager {
     }
 
     removeSemester(name) {
-        if (this.semesterMap.hasOwnProperty(name)) {
-            delete this.semesterMap[name];
+        if (this.semesterMap.has(name)) {
+            this.semesterMap.delete(name);
             this.saveData();
             return true;
         }
@@ -56,16 +56,12 @@ class GPAManager {
     }
 
     renameSemester(oldName, newName) {
-        if (this.semesterMap.hasOwnProperty(oldName) &&
-            !this.semesterMap.hasOwnProperty(newName) &&
+        if (this.semesterMap.has(oldName) &&
+            !this.semesterMap.has(newName) &&
             newName && newName.trim()) {
-            const newMap = {};
-            for (const [key, value] of Object.entries(this.semesterMap)) {
-                if (key === oldName) {
-                    newMap[newName] = value;
-                } else {
-                    newMap[key] = value;
-                }
+            const newMap = new Map();
+            for (const [key, value] of this.semesterMap) {
+                newMap.set(key === oldName ? newName : key, value);
             }
             this.semesterMap = newMap;
             this.saveData();
@@ -75,31 +71,31 @@ class GPAManager {
     }
 
     getSemesterNames() {
-        return Object.keys(this.semesterMap);
+        return [...this.semesterMap.keys()];
     }
 
     getCourses(semesterName) {
-        return this.semesterMap[semesterName] || [];
+        return this.semesterMap.get(semesterName) || [];
     }
 
     // ── Course Operations ──
     addCourse(semesterName, course) {
-        if (this.semesterMap.hasOwnProperty(semesterName)) {
-            this.semesterMap[semesterName].push(course);
+        if (this.semesterMap.has(semesterName)) {
+            this.semesterMap.get(semesterName).push(course);
             this.saveData();
         }
     }
 
     removeCourse(semesterName, index) {
-        if (this.semesterMap.hasOwnProperty(semesterName)) {
-            this.semesterMap[semesterName].splice(index, 1);
+        if (this.semesterMap.has(semesterName)) {
+            this.semesterMap.get(semesterName).splice(index, 1);
             this.saveData();
         }
     }
 
     updateCourse(semesterName, index, newCode, newCredit, newGrade) {
-        if (this.semesterMap.hasOwnProperty(semesterName)) {
-            const courses = this.semesterMap[semesterName];
+        if (this.semesterMap.has(semesterName)) {
+            const courses = this.semesterMap.get(semesterName);
             if (index >= 0 && index < courses.length) {
                 courses[index].code = newCode;
                 courses[index].credit = newCredit;
@@ -111,7 +107,7 @@ class GPAManager {
 
     // ── GPA Calculations ──
     calculateSemesterGPA(semesterName) {
-        const courses = this.semesterMap[semesterName];
+        const courses = this.semesterMap.get(semesterName);
         if (!courses || courses.length === 0) return 0.0;
         return this._calculateGPAForList(courses);
     }
@@ -119,7 +115,7 @@ class GPAManager {
     calculateTotalCGPA() {
         let totalPoints = 0;
         let totalCredits = 0;
-        for (const courses of Object.values(this.semesterMap)) {
+        for (const courses of this.semesterMap.values()) {
             for (const c of courses) {
                 const value = LETTER_GRADES[c.letterGrade] ?? 0;
                 totalPoints += c.credit * value;
@@ -155,7 +151,7 @@ class GPAManager {
     saveData() {
         try {
             const data = {};
-            for (const [name, courses] of Object.entries(this.semesterMap)) {
+            for (const [name, courses] of this.semesterMap) {
                 data[name] = courses.map(c => ({
                     code: c.code,
                     credit: c.credit,
@@ -163,6 +159,8 @@ class GPAManager {
                 }));
             }
             localStorage.setItem('gpa_data', JSON.stringify(data));
+            // JSON objects move integer-like keys to the front, so order is stored separately
+            localStorage.setItem('gpa_semester_order', JSON.stringify(this.getSemesterNames()));
         } catch (e) {
             console.error('Error saving data:', e);
         }
@@ -173,32 +171,45 @@ class GPAManager {
             const raw = localStorage.getItem('gpa_data');
             if (raw) {
                 const data = JSON.parse(raw);
-                this.semesterMap = {};
-                for (const [name, courses] of Object.entries(data)) {
-                    this.semesterMap[name] = courses.map(c =>
+                this.semesterMap = new Map();
+                for (const name of this._orderedNames(data)) {
+                    this.semesterMap.set(name, data[name].map(c =>
                         new Course(c.code, c.credit, c.letterGrade)
-                    );
+                    ));
                 }
             }
         } catch (e) {
             console.error('Error loading data:', e);
-            this.semesterMap = {};
+            this.semesterMap = new Map();
         }
+    }
+
+    // Saved order first, then any semester missing from it (data saved by older versions)
+    _orderedNames(data) {
+        const names = Object.keys(data);
+        let order = [];
+        try {
+            const saved = JSON.parse(localStorage.getItem('gpa_semester_order'));
+            if (Array.isArray(saved)) order = saved.filter(name => names.includes(name));
+        } catch (e) {
+            console.error('Error loading semester order:', e);
+        }
+        return [...new Set([...order, ...names])];
     }
 
     // ── Deep Clone for Scenario Mode ──
     getSnapshot() {
-        const data = {};
-        for (const [name, courses] of Object.entries(this.semesterMap)) {
-            data[name] = courses.map(c => new Course(c.code, c.credit, c.letterGrade));
+        const snapshot = new Map();
+        for (const [name, courses] of this.semesterMap) {
+            snapshot.set(name, courses.map(c => new Course(c.code, c.credit, c.letterGrade)));
         }
-        return data;
+        return snapshot;
     }
 
     restoreSnapshot(snapshot) {
-        this.semesterMap = {};
-        for (const [name, courses] of Object.entries(snapshot)) {
-            this.semesterMap[name] = courses.map(c => new Course(c.code, c.credit, c.letterGrade));
+        this.semesterMap = new Map();
+        for (const [name, courses] of snapshot) {
+            this.semesterMap.set(name, courses.map(c => new Course(c.code, c.credit, c.letterGrade)));
         }
     }
 }
@@ -251,12 +262,11 @@ class App {
     setAccentColor(color) {
         document.documentElement.style.setProperty('--accent', color);
 
-        // Compute glow and soft variants
+        // Glow and soft variants are derived from --accent-rgb in style.css, per theme
         const r = parseInt(color.slice(1,3), 16);
         const g = parseInt(color.slice(3,5), 16);
         const b = parseInt(color.slice(5,7), 16);
-        document.documentElement.style.setProperty('--accent-glow', `rgba(${r},${g},${b},0.25)`);
-        document.documentElement.style.setProperty('--accent-soft', `rgba(${r},${g},${b},0.1)`);
+        document.documentElement.style.setProperty('--accent-rgb', `${r}, ${g}, ${b}`);
         document.documentElement.style.setProperty('--accent-hover', color);
 
         // Update active dot
@@ -480,9 +490,9 @@ class App {
         const grade = document.getElementById('profile-grade').value;
 
         if (!code) { this._showToast('Enter a course code!', 'error'); return; }
-        if (!creditStr || isNaN(parseInt(creditStr))) { this._showToast('Credit must be a number!', 'error'); return; }
+        const credit = this._parseCredit(creditStr);
+        if (credit === null) { this._showToast('Credit must be 0 or more!', 'error'); return; }
 
-        const credit = parseInt(creditStr);
         const course = new Course(code, credit, grade);
         this.manager.addCourse(this.currentSemester, course);
 
@@ -504,9 +514,9 @@ class App {
         const grade = document.getElementById('profile-grade').value;
 
         if (!code) { this._showToast('Enter a course code!', 'error'); return; }
-        if (!creditStr || isNaN(parseInt(creditStr))) { this._showToast('Credit must be a number!', 'error'); return; }
+        const credit = this._parseCredit(creditStr);
+        if (credit === null) { this._showToast('Credit must be 0 or more!', 'error'); return; }
 
-        const credit = parseInt(creditStr);
         this.manager.updateCourse(this.currentSemester, this.selectedProfileRow, code, credit, grade);
 
         this._renderProfileTable();
@@ -617,12 +627,12 @@ class App {
         const grade = document.getElementById('guest-grade').value;
 
         if (!code) code = 'NEW';
-        if (!creditStr || isNaN(parseInt(creditStr))) {
-            this._showToast('Credit must be a number!', 'error');
+        const credit = this._parseCredit(creditStr);
+        if (credit === null) {
+            this._showToast('Credit must be 0 or more!', 'error');
             return;
         }
 
-        const credit = parseInt(creditStr);
         this.guestCourses.push(new Course(code, credit, grade));
 
         this._renderGuestTable();
@@ -694,7 +704,7 @@ class App {
             const currentGPA = gpaText ? parseFloat(gpaText) : 0;
             const currentCredits = creditText ? parseInt(creditText) : 0;
 
-            if (isNaN(currentGPA) || isNaN(currentCredits)) {
+            if (isNaN(currentGPA) || isNaN(currentCredits) || currentGPA < 0 || currentCredits < 0) {
                 document.getElementById('projected-gpa-value').textContent = 'Invalid';
                 return;
             }
@@ -757,6 +767,12 @@ class App {
     }
 
     // ── Utilities ──
+    // 0 is valid on purpose: it lets users exclude a course's effect (e.g. in scenario mode)
+    _parseCredit(text) {
+        const credit = parseInt(text, 10);
+        return credit >= 0 ? credit : null;
+    }
+
     _populateGradeSelects() {
         const selects = [
             document.getElementById('profile-grade'),

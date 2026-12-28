@@ -14,8 +14,9 @@
     --text-secondary: #999999;
     --text-muted: #666666;
     --accent: #3296FF;
-    --accent-glow: rgba(50, 150, 255, 0.25);
-    --accent-soft: rgba(50, 150, 255, 0.1);
+    --accent-rgb: 50, 150, 255;
+    --accent-glow: rgba(var(--accent-rgb), 0.25);
+    --accent-soft: rgba(var(--accent-rgb), 0.1);
     --accent-hover: #4aa3ff;
     --danger: #ff4d6a;
     --danger-soft: rgba(255, 77, 106, 0.12);
@@ -45,8 +46,8 @@ body.light-theme {
     --text-primary: #1a1a1a;
     --text-secondary: #555555;
     --text-muted: #888888;
-    --accent-glow: rgba(50, 150, 255, 0.15);
-    --accent-soft: rgba(50, 150, 255, 0.08);
+    --accent-glow: rgba(var(--accent-rgb), 0.15);
+    --accent-soft: rgba(var(--accent-rgb), 0.08);
     --danger-soft: rgba(255, 77, 106, 0.08);
     --border: rgba(0, 0, 0, 0.08);
     --border-strong: rgba(0, 0, 0, 0.14);

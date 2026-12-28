@@ -1,1 +1,34 @@
+# GPA Calculator
 
+Üniversite öğrencileri için GPA ve CGPA takip uygulaması. Telefona kurulabilen ve çevrimdışı çalışan bir PWA'dır.
+
+## Özellikler
+
+- **Saved Profile:** Dönem ve derslerini kaydet, dönem ve genel ortalamanı gör.
+- **Scenario modu:** Not veya kredileri geçici olarak değiştirip sonucu dene. Mod kapanınca asıl verilerin geri gelir. Bir dersi hesaba katmamak için kredisini 0 yapabilirsin.
+- **Guest Mode:** Mevcut ortalaman ve toplam kredinle, yeni derslerden sonraki ortalamanı tahmin et.
+- Açık ve koyu tema, altı vurgu rengi.
+
+## Not sistemi
+
+| AA | BA | BB | CB | CC | DC | DD | FD | FF |
+|----|----|----|----|----|----|----|----|----|
+| 4.0 | 3.5 | 3.0 | 2.5 | 2.0 | 1.5 | 1.0 | 0.5 | 0.0 |
+
+## Çalıştırma
+
+Kurulum veya derleme gerekmez. Proje klasöründe yerel bir sunucu başlat:
+
+```
+python -m http.server 8000
+```
+
+Ardından tarayıcıda `http://localhost:8000` adresini aç.
+
+## Veriler
+
+Verilerin yalnızca tarayıcının `localStorage` alanında tutulur. Tarayıcı verilerini silersen kayıtların da silinir.
+
+---
+
+Designed by Murat Can IŞIK
