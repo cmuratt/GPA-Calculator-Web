@@ -904,6 +904,9 @@ body.light-theme .theme-toggle-thumb {
     font-size: 0.82rem;
 }
 
+/* No GPA next to the guest buttons: they share the full width */
+#guest-input-bar .input-actions > button { flex: 1; }
+
 .input-actions .term-gpa {
     margin-left: auto;
     display: flex;
