@@ -962,40 +962,22 @@ body.light-theme .theme-toggle-thumb {
 .status-error:empty { display: none; }
 
 /* ============================================
-   PROJECTED GPA BANNER
+   PROJECTED GPA (guest input bar, bottom right)
    ============================================ */
-.projected-gpa-banner {
-    flex-shrink: 0;
+.projected-row {
     display: flex;
-    align-items: center;
-    justify-content: center;
     flex-wrap: wrap;
-    gap: 4px 12px;
-    padding: 14px 16px;
-    background: linear-gradient(135deg, var(--accent-soft), transparent);
-    border-top: 1px solid var(--accent-soft);
-    border-bottom: 1px solid var(--accent-soft);
-}
-
-.projected-label {
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-    font-weight: 600;
-}
-
-.projected-value {
-    font-size: 1.6rem;
-    font-weight: 800;
-    color: var(--accent);
-    letter-spacing: -0.02em;
-    text-shadow: 0 0 24px var(--accent-glow);
+    align-items: baseline;
+    justify-content: flex-end;
+    column-gap: 4px;
 }
 
 .projected-before,
 .projected-change {
-    font-size: 0.9rem;
+    font-size: 0.72rem;
     font-weight: 600;
     color: var(--text-secondary);
+    white-space: nowrap;
 }
 
 .projected-before:empty,
@@ -1169,6 +1151,14 @@ body.light-theme .theme-toggle-thumb {
 
 ::-webkit-scrollbar-thumb:hover {
     background: rgba(128,128,128,0.3);
+}
+
+/* Small phones: leave room for the GPA next to the buttons */
+@media (max-width: 379px) {
+    .input-actions { gap: 6px; }
+    .input-actions .btn-primary,
+    .input-actions .btn-secondary,
+    .input-actions .btn-danger-sm { padding: 10px; }
 }
 
 /* ============================================
