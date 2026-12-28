@@ -168,8 +168,20 @@ class GPAManager {
         return this._totals([...this.semesterMap.values()].flat()).credits;
     }
 
+    // A course with an oldGrade is a retake: its old attempt is taken out of the current totals.
+    // Returns null when those old attempts cannot be part of the given CGPA and credits.
     calculateProjectedCGPA(currentGPA, currentTotalCredits, newCourses) {
-        return this._totals(newCourses, currentGPA * currentTotalCredits, currentTotalCredits).gpa;
+        let points = currentGPA * currentTotalCredits;
+        let credits = currentTotalCredits;
+        for (const c of newCourses) {
+            if (!c.oldGrade) continue;
+            points -= c.credit * LETTER_GRADES[c.oldGrade];
+            credits -= c.credit;
+        }
+        const rounding = currentTotalCredits * 0.005 + 1e-9;  // the CGPA is typed with 2 decimals
+        if (credits < 0 || points < -rounding || points > credits * 4 + rounding) return null;
+        points = Math.min(Math.max(points, 0), credits * 4);
+        return this._totals(newCourses, points, credits).gpa;
     }
 
     // One entry per semester that has credits: term GPA and overall GPA up to that semester
@@ -1009,7 +1021,9 @@ class App {
             this._showToast('Credit must be 0 or more!', 'error');
             return null;
         }
-        return new Course(code, credit, document.getElementById('guest-grade').value);
+        const course = new Course(code, credit, document.getElementById('guest-grade').value);
+        course.oldGrade = document.getElementById('guest-old-grade').value;  // '' = not a retake
+        return course;
     }
 
     // Call after guestCourses changes
@@ -1024,6 +1038,7 @@ class App {
         document.getElementById('guest-code').value = '';
         document.getElementById('guest-credit').value = '';
         document.getElementById('guest-grade').selectedIndex = 0;
+        document.getElementById('guest-old-grade').value = '';
         this._updateActionButtons();
     }
 
@@ -1036,6 +1051,7 @@ class App {
             document.getElementById('guest-code').value = course.code;
             document.getElementById('guest-credit').value = course.credit;
             document.getElementById('guest-grade').value = course.letterGrade;
+            document.getElementById('guest-old-grade').value = course.oldGrade;
         }
 
         document.querySelectorAll('#guest-table-body tr').forEach((tr, i) => {
@@ -1075,7 +1091,7 @@ class App {
             tr.innerHTML = `
                 <td>${this._escapeHtml(course.code)}</td>
                 <td>${course.credit}</td>
-                <td>${course.letterGrade}</td>
+                <td>${course.oldGrade ? `${course.oldGrade} → ` : ''}${course.letterGrade}</td>
                 <td>${(LETTER_GRADES[course.letterGrade] ?? 0).toFixed(1)}</td>
             `;
 
@@ -1117,6 +1133,11 @@ class App {
         }
 
         const projected = this.manager.calculateProjectedCGPA(currentGPA, currentCredits, this.guestCourses);
+        if (projected === null) {
+            errorEl.textContent = 'Retaken courses do not fit this CGPA and total credits';
+            document.getElementById('projected-gpa-value').textContent = '–';
+            return;
+        }
         document.getElementById('projected-gpa-value').textContent = projected.toFixed(2);
         if (currentCredits > 0 && this.guestCourses.length > 0) {
             // Difference of the rounded values, so it matches what is shown
@@ -1224,7 +1245,8 @@ class App {
     _populateGradeSelects() {
         const selects = [
             document.getElementById('profile-grade'),
-            document.getElementById('guest-grade')
+            document.getElementById('guest-grade'),
+            document.getElementById('guest-old-grade')
         ];
 
         selects.forEach(select => {
@@ -1237,6 +1259,7 @@ class App {
                 select.appendChild(option);
             }
         });
+        document.getElementById('guest-old-grade').prepend(new Option('Not a retake', '', true, true));
     }
 
     _escapeHtml(text) {
