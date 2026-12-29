@@ -165,9 +165,16 @@ body {
     margin-bottom: 8px;
 }
 
-.backup-actions {
+.backup-actions,
+.grade-scale {
     display: flex;
     gap: 8px;
+}
+
+.grade-scale [aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
 }
 
 /* iOS data-loss notice (start screen) */

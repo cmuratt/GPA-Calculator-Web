@@ -52,6 +52,13 @@
                 </div>
             </div>
             <div class="settings-section">
+                <span class="settings-label">GRADE SCALE</span>
+                <div class="grade-scale">
+                    <button class="btn-action" data-scale="double" aria-pressed="true" onclick="app.setGradeScale('double')">AA, BA, BB</button>
+                    <button class="btn-action" data-scale="plusminus" aria-pressed="false" onclick="app.setGradeScale('plusminus')">A, A-, B+</button>
+                </div>
+            </div>
+            <div class="settings-section">
                 <span class="settings-label">DATA</span>
                 <div class="backup-actions">
                     <button id="btn-backup" class="btn-action" onclick="app.backupData()">Back up</button>

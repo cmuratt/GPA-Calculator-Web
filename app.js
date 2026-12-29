@@ -4,17 +4,16 @@
    ============================================ */
 
 // ── Letter Grade Definitions ──
-const LETTER_GRADES = {
-    AA: 4.0,
-    BA: 3.5,
-    BB: 3.0,
-    CB: 2.5,
-    CC: 2.0,
-    DC: 1.5,
-    DD: 1.0,
-    FD: 0.5,
-    FF: 0.0
+// The chosen scale only fills the grade selects. Names never overlap between scales,
+// so saved grades of either scale always keep their value.
+const GRADE_SCALES = {
+    double: { AA: 4.0, BA: 3.5, BB: 3.0, CB: 2.5, CC: 2.0, DC: 1.5, DD: 1.0, FD: 0.5, FF: 0.0 },
+    plusminus: {
+        'A': 4.0, 'A-': 3.7, 'B+': 3.3, 'B': 3.0, 'B-': 2.7, 'C+': 2.3,
+        'C': 2.0, 'C-': 1.7, 'D+': 1.3, 'D': 1.0, 'F': 0.0
+    }
 };
+const LETTER_GRADES = { ...GRADE_SCALES.double, ...GRADE_SCALES.plusminus };
 
 // ── Course Model ──
 class Course {
@@ -328,7 +327,6 @@ class App {
         // Settings
         this.settingsOpen = false;
 
-        this._populateGradeSelects();
         this._bindGuestEvents();
         ['profile-code', 'profile-credit', 'guest-code', 'guest-credit'].forEach(id =>
             document.getElementById(id).addEventListener('input', () => this._updateActionButtons()));
@@ -385,7 +383,20 @@ class App {
         localStorage.setItem('gpa_accent', color);
     }
 
+    setGradeScale(scale) {
+        this.gradeScale = scale;
+        document.querySelectorAll('.grade-scale button').forEach(btn => {
+            btn.setAttribute('aria-pressed', btn.dataset.scale === scale);
+        });
+        this._populateGradeSelects();
+        localStorage.setItem('gpa_grade_scale', scale);
+    }
+
     _loadSettings() {
+        // Grade scale
+        const scale = localStorage.getItem('gpa_grade_scale');
+        this.setGradeScale(Object.hasOwn(GRADE_SCALES, scale) ? scale : 'double');
+
         // Theme
         const theme = localStorage.getItem('gpa_theme');
         if (theme === 'light') {
@@ -847,7 +858,7 @@ class App {
             this.selectedProfileRow = index;
             document.getElementById('profile-code').value = course.code;
             document.getElementById('profile-credit').value = course.credit;
-            document.getElementById('profile-grade').value = course.letterGrade;
+            this._setGradeSelect('profile-grade', course.letterGrade);
         }
 
         document.querySelectorAll('#profile-table-body tr').forEach((tr, i) => {
@@ -859,7 +870,7 @@ class App {
     _clearProfileInputs() {
         document.getElementById('profile-code').value = '';
         document.getElementById('profile-credit').value = '';
-        document.getElementById('profile-grade').selectedIndex = 0;
+        this._setGradeSelect('profile-grade');
         this._updateActionButtons();
     }
 
@@ -1045,8 +1056,8 @@ class App {
     _clearGuestInputs() {
         document.getElementById('guest-code').value = '';
         document.getElementById('guest-credit').value = '';
-        document.getElementById('guest-grade').selectedIndex = 0;
-        document.getElementById('guest-old-grade').value = '';
+        this._setGradeSelect('guest-grade');
+        this._setGradeSelect('guest-old-grade');
         this._updateActionButtons();
     }
 
@@ -1058,8 +1069,8 @@ class App {
             this.selectedGuestRow = index;
             document.getElementById('guest-code').value = course.code;
             document.getElementById('guest-credit').value = course.credit;
-            document.getElementById('guest-grade').value = course.letterGrade;
-            document.getElementById('guest-old-grade').value = course.oldGrade;
+            this._setGradeSelect('guest-grade', course.letterGrade);
+            this._setGradeSelect('guest-old-grade', course.oldGrade);
         }
 
         document.querySelectorAll('#guest-table-body tr').forEach((tr, i) => {
@@ -1258,16 +1269,33 @@ class App {
         ];
 
         selects.forEach(select => {
-            if (!select) return;
             select.innerHTML = '';
-            for (const [name, value] of Object.entries(LETTER_GRADES)) {
-                const option = document.createElement('option');
-                option.value = name;
-                option.textContent = `${name} / ${value.toFixed(1)}`;
-                select.appendChild(option);
+            for (const name of Object.keys(GRADE_SCALES[this.gradeScale])) {
+                select.appendChild(this._gradeOption(name));
             }
         });
         document.getElementById('guest-old-grade').prepend(new Option('Not a retake', '', true, true));
+    }
+
+    _gradeOption(name) {
+        return new Option(`${name} / ${LETTER_GRADES[name].toFixed(1)}`, name);
+    }
+
+    // Without a grade: back to the first option. A saved grade of the other scale
+    // gets a temporary option, so updating the course does not lose it.
+    _setGradeSelect(id, grade = null) {
+        const select = document.getElementById(id);
+        select.querySelector('.other-scale')?.remove();
+        if (grade === null) {
+            select.selectedIndex = 0;
+            return;
+        }
+        if (grade !== '' && !Object.hasOwn(GRADE_SCALES[this.gradeScale], grade)) {
+            const option = this._gradeOption(grade);
+            option.className = 'other-scale';
+            select.appendChild(option);
+        }
+        select.value = grade;
     }
 
     _escapeHtml(text) {

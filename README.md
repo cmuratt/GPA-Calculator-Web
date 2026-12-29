@@ -18,6 +18,14 @@
 |----|----|----|----|----|----|----|----|----|
 | 4.0 | 3.5 | 3.0 | 2.5 | 2.0 | 1.5 | 1.0 | 0.5 | 0.0 |
 
+Artı/eksi kullanan okullar (örn. Sabancı) için Ayarlar → Grade Scale → `A, A-, B+`:
+
+| A | A- | B+ | B | B- | C+ | C | C- | D+ | D | F |
+|---|----|----|---|----|----|---|----|----|---|---|
+| 4.0 | 3.7 | 3.3 | 3.0 | 2.7 | 2.3 | 2.0 | 1.7 | 1.3 | 1.0 | 0.0 |
+
+Sistemi değiştirmek kayıtlı dersleri değiştirmez.
+
 ## Çalıştırma
 
 Kurulum veya derleme gerekmez. Proje klasöründe yerel bir sunucu başlat:
