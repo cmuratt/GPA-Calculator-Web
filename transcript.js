@@ -132,7 +132,9 @@ function courseCodeAt(words, i) {
         return { code: text, length: 1 };
     }
     const next = words[i + 1];
-    if (next && /^\p{Lu}{2,7}\.?$/u.test(text) && next.x - words[i].end < 1.5 * next.h) {
+    // Letters and number may be separate columns ("MIM      106"), then nothing stands right before the letters
+    const starts = i === 0 || words[i].x - words[i - 1].end > 2 * words[i].h;
+    if (next && /^\p{Lu}{2,7}\.?$/u.test(text) && next.x - words[i].end < (starts ? 5 : 1.5) * next.h) {
         const number = next.text.replace(/[*#:);,]+$/, '');
         if (!NOT_A_SUBJECT.test(foldText(text)) && /^\d{2,5}([-.]\d{1,2})?\p{Lu}{0,3}$/u.test(number)) {
             return { code: `${text} ${number}`, length: 2 };
@@ -230,6 +232,8 @@ function transcriptEvents(pages, columns) {
             const row = courseRow(words, start, column);
             if (row) {
                 events.push({ row });
+                const side = sideText(words);
+                if (side) events.push({ text: side });
                 continue;
             }
             const heading = semesterHeading(lineText(words), context);
@@ -238,6 +242,13 @@ function transcriptEvents(pages, columns) {
         }
         return events;
     }));
+}
+
+// A summary box next to the courses shares their lines: "... 3,00 BA+     Term 20,00 68,75 3,44"
+function sideText(words) {
+    const grade = words.findIndex((w, i) => i > 0 && /^\p{Lu}{1,2}[+-]?\d?$/u.test(w.text) &&
+        words[i + 1] && words[i + 1].x - w.end > 2 * w.h && /^\p{L}{3,}/u.test(words[i + 1].text));
+    return grade === -1 ? '' : lineText(words.slice(grade + 1));
 }
 
 function courseRow(words, start, column) {
@@ -293,6 +304,7 @@ function groupSemesters(pageEvents) {
                 current.rows.push(event.row);
             } else if (current) {
                 current.text += ` ${event.text}`;
+                event.semester = current;
             }
         }
     }
@@ -328,51 +340,82 @@ function clusterPositions(points, gap) {
     return clusters.map(c => ({ x: c.reduce((sum, p) => sum + p.x, 0) / c.length, count: c.length }));
 }
 
-// Two guesses at most: the letters that look most like a grade column, in every page column
+// Tables usually line up on the whole transcript, but each semester can also have its own widths
+const TABLE_KEYS = [row => row.column, row => row.table];
+
+function groupBy(rows, key) {
+    const groups = new Map();
+    for (const row of rows) {
+        if (!groups.has(key(row))) groups.set(key(row), []);
+        groups.get(key(row)).push(row);
+    }
+    return groups;
+}
+
+// Two guesses per table: the letters that look most like a grade column
 function gradeReaders(rows, known) {
-    const columns = [...new Set(rows.map(r => r.column))];
-    const ranked = new Map(columns.map(column => {
-        const letters = rows.filter(r => r.column === column).flatMap(r => r.letters.filter(l => known.has(l.grade)));
-        return [column, clusterPositions(letters, 7).sort((a, b) => b.count - a.count)];
+    const readers = TABLE_KEYS.flatMap(key => gradeColumnReaders(rows, known, key));
+    readers.push(row => row.letters.filter(l => known.has(l.grade)).pop()?.grade ?? null);
+    return readers;
+}
+
+function gradeColumnReaders(rows, known, key) {
+    const ranked = new Map([...groupBy(rows, key)].map(([table, own]) => {
+        const letters = own.flatMap(r => r.letters.filter(l => known.has(l.grade)));
+        return [table, clusterPositions(letters, 7).sort((a, b) => b.count - a.count)];
     }));
-    const readers = [0, 1].map(rank => row => {
-        const target = ranked.get(row.column)[rank];
+    return [0, 1].map(rank => row => {
+        const target = ranked.get(key(row))[rank];
         if (!target) return null;
         const near = row.letters.filter(l => Math.abs(l.x - target.x) <= 14)
             .sort((a, b) => Math.abs(a.x - target.x) - Math.abs(b.x - target.x));
         return near[0]?.grade ?? null;
     });
-    readers.push(row => row.letters.filter(l => known.has(l.grade)).pop()?.grade ?? null);
-    return readers;
 }
 
 function creditReaders(rows, events) {
-    const headers = events.filter(e => e.words).flatMap(e => e.words.map(w => ({ column: e.column, x: center(w), text: foldText(w.text) })));
-    const readers = [];
-    const columns = [...new Set(rows.map(r => r.column))];
-    const perColumn = new Map(columns.map(column => {
-        const own = rows.filter(r => r.column === column);
-        const clusters = clusterPositions(own.flatMap(r => r.numbers), 5).filter(c => c.count >= own.length * 0.5);
-        return [column, clusters.sort((a, b) => a.x - b.x)];
+    const headers = events.filter(e => e.words).flatMap(e => e.words.map(w => ({ column: e.column, table: e.table, x: center(w), text: foldText(w.text) })));
+    const readers = TABLE_KEYS.flatMap(key => creditColumnReaders(rows, key));
+    readers.push(creditHeaderReader(rows, headers, events.starts, /^(kredi|kredisi|credits?|kr|cr|crd|uk|k)\.?$/, 0.1));
+    readers.push(creditHeaderReader(rows, headers, events.starts, /^(akts|ects)$/, 0.07));
+    for (let i = 0; i < 5; i++) {
+        readers.push({ read: row => row.numbers[row.numbers.length - 1 - i]?.value ?? null, hint: 0 });
+    }
+    return readers;
+}
+
+// The number under a header like "Kredi", taken from the row's own table when it has headers
+function creditHeaderReader(rows, headers, starts, pattern, hint) {
+    const matching = headers.filter(h => pattern.test(h.text));
+    const targets = new Map([...groupBy(rows, row => row.table)].map(([table, [{ column }]]) => {
+        const inColumn = matching.filter(h => h.column === column);
+        const own = inColumn.filter(h => h.table === table);
+        return [table, (own.length ? own : inColumn).map(h => h.x - starts[column])];
     }));
-    const most = Math.max(...[...perColumn.values()].map(c => c.length));
+    const read = row => {
+        const distance = n => Math.min(...targets.get(row.table).map(x => Math.abs(n.x - x)));
+        const near = row.numbers.filter(n => distance(n) <= 16).sort((a, b) => distance(a) - distance(b));
+        return near[0]?.value ?? null;
+    };
+    return { read, hint };
+}
+
+function creditColumnReaders(rows, key) {
+    const readers = [];
+    const tables = groupBy(rows, key);
+    const perTable = new Map([...tables].map(([table, own]) => {
+        const clusters = clusterPositions(own.flatMap(r => r.numbers), 5).filter(c => c.count >= own.length * 0.5);
+        return [table, clusters.sort((a, b) => a.x - b.x)];
+    }));
+    const most = Math.max(...[...perTable.values()].map(c => c.length));
     for (let i = 0; i < most; i++) {
         const read = row => {
-            const target = perColumn.get(row.column)[i];
+            const target = perTable.get(key(row))[i];
             const near = target && row.numbers.filter(n => Math.abs(n.x - target.x) <= 8)
                 .sort((a, b) => Math.abs(a.x - target.x) - Math.abs(b.x - target.x));
             return near?.[0]?.value ?? null;
         };
-        const under = pattern => columns.some(column => {
-            const target = perColumn.get(column)[i];
-            return target && headers.some(h => h.column === column && pattern.test(h.text) &&
-                Math.abs(h.x - events.starts[column] - target.x) < 14);
-        });
-        const hint = under(/^(kredi|kredisi|credits?|kr|cr|crd|uk|k)\.?$/) ? 0.08 : under(/^(akts|ects)$/) ? 0.05 : 0;
-        readers.push({ read, hint: 0.02 + hint });
-    }
-    for (let i = 0; i < 5; i++) {
-        readers.push({ read: row => row.numbers[row.numbers.length - 1 - i]?.value ?? null, hint: 0 });
+        readers.push({ read, hint: 0.02 });
     }
     return readers;
 }
@@ -420,6 +463,8 @@ function parseTranscript(rawPages) {
     const events = pageEvents.flat(2);
     events.starts = columns;
     const semesters = groupSemesters(pageEvents);
+    semesters.forEach((s, i) => s.rows.forEach(row => { row.table = `${i}/${row.column}`; }));
+    events.forEach(e => { if (e.words && e.semester) e.table = `${semesters.indexOf(e.semester)}/${e.column}`; });
     const rows = semesters.flatMap(s => s.rows);
 
     const texts = events.filter(e => e.text).map(e => e.text);
