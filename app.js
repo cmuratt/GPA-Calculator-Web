@@ -5,7 +5,7 @@
 
 // ── Letter Grade Definitions ──
 // The chosen scale only fills the grade selects. A name used by several scales
-// must have the same value in each, so saved grades keep their value in any scale.
+// must have the same value in each built-in scale, so saved grades keep their value in any of them.
 const GRADE_SCALES = {
     double: { AA: 4.0, BA: 3.5, BB: 3.0, CB: 2.5, CC: 2.0, DC: 1.5, DD: 1.0, FD: 0.5, FF: 0.0 },
     doubleplus: {
@@ -17,7 +17,25 @@ const GRADE_SCALES = {
         'C': 2.0, 'C-': 1.7, 'D+': 1.3, 'D': 1.0, 'F': 0.0
     }
 };
-const LETTER_GRADES = Object.assign({}, ...Object.values(GRADE_SCALES));
+// A transcript can add GRADE_SCALES.custom. There a letter may have another value (B = 3.5),
+// so the chosen scale has the last word.
+const LETTER_GRADES = {};
+
+function updateLetterGrades(scale) {
+    for (const name of Object.keys(LETTER_GRADES)) delete LETTER_GRADES[name];
+    Object.assign(LETTER_GRADES, GRADE_SCALES.custom, GRADE_SCALES.double, GRADE_SCALES.doubleplus,
+        GRADE_SCALES.plusminus, GRADE_SCALES[scale]);
+}
+updateLetterGrades('double');
+
+// { letter: value } from storage, a backup or a transcript; null when it is not a usable scale
+function validScale(scale) {
+    if (typeof scale !== 'object' || scale === null || Array.isArray(scale)) return null;
+    const entries = Object.entries(scale);
+    const ok = entries.length > 0 && entries.every(([name, value]) =>
+        /^\p{Lu}{1,2}[+-]?\d?$/u.test(name) && typeof value === 'number' && value >= 0 && value <= 4);
+    return ok ? Object.fromEntries(entries) : null;
+}
 
 // 3.5 → "3.5", 3.75 → "3.75"
 function formatGradeValue(name) {
@@ -272,11 +290,13 @@ class GPAManager {
     }
 
     // ── Backup ──
-    exportBackup() {
+    exportBackup(gradeScale) {
         return JSON.stringify({
             app: 'gpa-calculator',
             version: 1,
             exportedAt: new Date().toISOString(),
+            gradeScale,
+            customScale: GRADE_SCALES.custom,
             semesters: [...this.semesterMap].map(([name, courses]) => ({ name, courses }))
         }, null, 2);
     }
@@ -287,6 +307,8 @@ class GPAManager {
         if (backup?.app !== 'gpa-calculator' || backup.version !== 1 || !Array.isArray(backup.semesters)) {
             throw new Error('Not a GPA Calculator backup');
         }
+        const customScale = validScale(backup.customScale);
+        const known = { ...LETTER_GRADES, ...customScale };
         const map = new Map();
         for (const { name, courses } of backup.semesters) {
             if (typeof name !== 'string' || !name || map.has(name) || !Array.isArray(courses)) {
@@ -294,13 +316,14 @@ class GPAManager {
             }
             map.set(name, courses.map(c => {
                 if (typeof c.code !== 'string' || !Number.isFinite(c.credit) || c.credit < 0 ||
-                    !Object.hasOwn(LETTER_GRADES, c.letterGrade)) {
+                    !Object.hasOwn(known, c.letterGrade)) {
                     throw new Error('Invalid course in backup');
                 }
                 return new Course(c.code, c.credit, c.letterGrade, c.retaken === true);
             }));
         }
-        return map;
+        const gradeScale = backup.gradeScale === 'custom' && !customScale ? undefined : backup.gradeScale;
+        return { semesters: map, gradeScale, customScale };
     }
 
     // ── Deep Clone for Scenario Mode ──
@@ -344,7 +367,6 @@ class App {
         this._updateActionButtons();  // the browser may have restored typed text
         this._loadSettings();
         this._protectStorage();
-        this._renderChart();
     }
 
     // ── Settings ──
@@ -394,17 +416,38 @@ class App {
         localStorage.setItem('gpa_accent', color);
     }
 
+    // The scale read from a transcript, or null to remove it
+    _setCustomScale(scale) {
+        if (scale) {
+            GRADE_SCALES.custom = scale;
+            localStorage.setItem('gpa_custom_scale', JSON.stringify(scale));
+        } else {
+            delete GRADE_SCALES.custom;
+            localStorage.removeItem('gpa_custom_scale');
+        }
+        document.querySelector('[data-scale="custom"]').hidden = !scale;
+    }
+
     setGradeScale(scale) {
         this.gradeScale = scale;
+        updateLetterGrades(scale);
         document.querySelectorAll('.grade-scale button').forEach(btn => {
             btn.setAttribute('aria-pressed', btn.dataset.scale === scale);
         });
         this._populateGradeSelects();
         localStorage.setItem('gpa_grade_scale', scale);
+        this._renderChart();
     }
 
     _loadSettings() {
         // Grade scale
+        let custom = null;
+        try {
+            custom = validScale(JSON.parse(localStorage.getItem('gpa_custom_scale')));
+        } catch (e) {
+            console.error('Error reading the custom scale:', e);
+        }
+        this._setCustomScale(custom);
         const scale = localStorage.getItem('gpa_grade_scale');
         this.setGradeScale(Object.hasOwn(GRADE_SCALES, scale) ? scale : 'double');
 
@@ -447,7 +490,7 @@ class App {
             return;
         }
         const name = `gpa-backup-${new Date().toISOString().slice(0, 10)}.json`;
-        const file = new File([this.manager.exportBackup()], name, { type: 'application/json' });
+        const file = new File([this.manager.exportBackup(this.gradeScale)], name, { type: 'application/json' });
 
         // Downloads are unreliable in iOS Home Screen apps; the share sheet offers "Save to Files"
         if (this._isIOS() && navigator.canShare?.({ files: [file] })) {
@@ -474,9 +517,9 @@ class App {
         const file = input.files[0];
         if (!file) return;
 
-        let semesters;
+        let backup;
         try {
-            semesters = this.manager.parseBackup(await file.text());
+            backup = this.manager.parseBackup(await file.text());
         } catch (e) {
             console.error('Error reading backup:', e);
             this._showToast('Not a valid backup file!', 'error');
@@ -487,7 +530,7 @@ class App {
 
         const apply = () => {
             const previous = this.manager.getSnapshot();
-            this.manager.restoreSnapshot(semesters);
+            this.manager.restoreSnapshot(backup.semesters);
             this.manager.reconcileRetakes();
             if (!this.manager.saveData()) {
                 this.manager.restoreSnapshot(previous);
@@ -496,7 +539,9 @@ class App {
             }
             this.currentSemester = null;
             this._closeSettings();
-            this._renderChart();
+            // Older backups have no scale: keep the current one
+            if (backup.customScale) this._setCustomScale(backup.customScale);
+            this.setGradeScale(Object.hasOwn(GRADE_SCALES, backup.gradeScale) ? backup.gradeScale : this.gradeScale);
             this._showToast('Backup restored', 'success');
         };
 

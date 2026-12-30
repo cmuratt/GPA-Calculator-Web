@@ -172,6 +172,7 @@ body {
 }
 
 .grade-scale { flex-direction: column; }
+.grade-scale [hidden] { display: none; }
 
 .grade-scale [aria-pressed="true"] {
     border-color: var(--accent);
