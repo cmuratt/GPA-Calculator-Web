@@ -10,6 +10,8 @@
 - **Geri alma:** Silinen ders veya dönem birkaç saniye içinde "Undo" ile geri getirilebilir.
 - **Scenario modu:** Not veya kredileri geçici olarak değiştirip sonucu dene. Mod kapanınca asıl verilerin geri gelir. Bir dersi hesaba katmamak için kredisini 0 yapabilirsin.
 - **Guest Mode:** Mevcut ortalaman ve toplam kredinle, yeni derslerden sonraki ortalamanı tahmin et. Tekrar aldığın derste eski notunu da seçebilirsin.
+- **Transkript yükleme:** Üniversitenin sisteminden indirdiğin transkript PDF'ini seç; dönemler, dersler ve not sistemi otomatik dolar. PDF cihazda okunur, hiçbir yere gönderilmez. Taranmış ya da fotoğraf PDF'ler okunamaz.
+- **Tanıtım turu:** `?` tuşu ekranları tek tek anlatır.
 - Açık ve koyu tema, altı vurgu rengi.
 
 ## Not sistemi
@@ -30,7 +32,9 @@ Ara notlu çift harf kullanan okullar (örn. İTÜ) için `AA, BA+, BA`:
 |----|-----|----|-----|----|-----|----|-----|----|-----|----|-----|----|----|----|
 | 4.0 | 3.75 | 3.5 | 3.25 | 3.0 | 2.75 | 2.5 | 2.25 | 2.0 | 1.75 | 1.5 | 1.25 | 1.0 | 0.0 | 0.0 |
 
-Sistemi değiştirmek kayıtlı dersleri değiştirmez.
+Sistemi değiştirmek kayıtlı dersleri değiştirmez. Transkriptte farklı bir sistem bulunursa ayarlara `From transcript` seçeneği eklenir.
+
+PDF okumak için [pdf.js](https://github.com/mozilla/pdf.js) (Apache 2.0) kullanılır.
 
 ## Çalıştırma
 
