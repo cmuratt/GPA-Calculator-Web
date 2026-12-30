@@ -125,6 +125,7 @@ body {
 }
 
 #btn-import { right: 68px; }
+#btn-help { right: 120px; }
 .btn-settings:disabled { opacity: 0.5; cursor: progress; }
 
 .btn-settings:hover { color: var(--accent); border-color: var(--accent); }
@@ -1166,6 +1167,65 @@ body.light-theme .theme-toggle-thumb {
     border-color: var(--success);
     color: var(--success);
 }
+
+/* ============================================
+   GUIDED TOUR
+   ============================================ */
+.tour {
+    position: fixed;
+    inset: 0;
+    z-index: 1500;
+}
+
+.tour[hidden] { display: none; }
+
+.tour-blur,
+.tour-ring,
+.tour-card { position: absolute; }
+
+.tour-blur {
+    background: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
+.tour-ring {
+    border: 2px solid var(--accent);
+    border-radius: var(--radius-sm);
+    box-shadow: 0 0 20px var(--accent-glow);
+}
+
+.tour-card {
+    width: min(320px, calc(100vw - 24px));
+    padding: 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+}
+
+.tour-count {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.tour-card h3 { margin: 2px 0 6px; font-size: 1rem; }
+
+.tour-card p {
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.tour-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.tour-actions button { padding: 8px 14px; font-size: 0.82rem; }
+.tour-actions button:first-child { margin-right: auto; }
 
 /* ============================================
    SCROLLBAR (Desktop)
