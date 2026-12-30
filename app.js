@@ -214,6 +214,7 @@ class GPAManager {
             points += c.credit * (LETTER_GRADES[c.letterGrade] ?? 0);
             credits += c.credit;
         }
+        credits = Math.round(credits * 100) / 100;  // 0.1 + 0.2
         return { points, credits, gpa: credits > 0 ? points / credits : 0 };
     }
 
@@ -292,7 +293,7 @@ class GPAManager {
                 throw new Error('Invalid semester in backup');
             }
             map.set(name, courses.map(c => {
-                if (typeof c.code !== 'string' || !Number.isInteger(c.credit) ||
+                if (typeof c.code !== 'string' || !Number.isFinite(c.credit) || c.credit < 0 ||
                     !Object.hasOwn(LETTER_GRADES, c.letterGrade)) {
                     throw new Error('Invalid course in backup');
                 }
@@ -1267,8 +1268,8 @@ class App {
     // ── Utilities ──
     // 0 is valid on purpose: it lets users exclude a course's effect (e.g. in scenario mode)
     _parseCredit(text) {
-        const credit = parseInt(text, 10);
-        return credit >= 0 ? credit : null;
+        const credit = text.trim() === '' ? NaN : Number(text.replace(',', '.'));
+        return credit >= 0 && credit < Infinity ? credit : null;
     }
 
     _populateGradeSelects() {
