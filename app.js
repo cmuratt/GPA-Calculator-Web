@@ -4,16 +4,26 @@
    ============================================ */
 
 // ── Letter Grade Definitions ──
-// The chosen scale only fills the grade selects. Names never overlap between scales,
-// so saved grades of either scale always keep their value.
+// The chosen scale only fills the grade selects. A name used by several scales
+// must have the same value in each, so saved grades keep their value in any scale.
 const GRADE_SCALES = {
     double: { AA: 4.0, BA: 3.5, BB: 3.0, CB: 2.5, CC: 2.0, DC: 1.5, DD: 1.0, FD: 0.5, FF: 0.0 },
+    doubleplus: {
+        'AA': 4.0, 'BA+': 3.75, 'BA': 3.5, 'BB+': 3.25, 'BB': 3.0, 'CB+': 2.75, 'CB': 2.5, 'CC+': 2.25,
+        'CC': 2.0, 'DC+': 1.75, 'DC': 1.5, 'DD+': 1.25, 'DD': 1.0, 'FF': 0.0, 'VF': 0.0
+    },
     plusminus: {
         'A': 4.0, 'A-': 3.7, 'B+': 3.3, 'B': 3.0, 'B-': 2.7, 'C+': 2.3,
         'C': 2.0, 'C-': 1.7, 'D+': 1.3, 'D': 1.0, 'F': 0.0
     }
 };
-const LETTER_GRADES = { ...GRADE_SCALES.double, ...GRADE_SCALES.plusminus };
+const LETTER_GRADES = Object.assign({}, ...Object.values(GRADE_SCALES));
+
+// 3.5 → "3.5", 3.75 → "3.75"
+function formatGradeValue(name) {
+    const value = LETTER_GRADES[name] ?? 0;
+    return value.toFixed(Number.isInteger(value * 10) ? 1 : 2);
+}
 
 // ── Course Model ──
 class Course {
@@ -827,7 +837,7 @@ class App {
                 <td>${this._escapeHtml(course.code)}</td>
                 <td>${course.retaken ? this._retakenBadge(course) : course.credit}</td>
                 <td>${course.letterGrade}</td>
-                <td>${(LETTER_GRADES[course.letterGrade] ?? 0).toFixed(1)}</td>
+                <td>${formatGradeValue(course.letterGrade)}</td>
             `;
             tr.classList.toggle('retaken', course.retaken);
 
@@ -1111,7 +1121,7 @@ class App {
                 <td>${this._escapeHtml(course.code)}</td>
                 <td>${course.credit}</td>
                 <td>${course.oldGrade ? `${course.oldGrade} → ` : ''}${course.letterGrade}</td>
-                <td>${(LETTER_GRADES[course.letterGrade] ?? 0).toFixed(1)}</td>
+                <td>${formatGradeValue(course.letterGrade)}</td>
             `;
 
             if (index === this.selectedGuestRow) {
@@ -1278,7 +1288,7 @@ class App {
     }
 
     _gradeOption(name) {
-        return new Option(`${name} / ${LETTER_GRADES[name].toFixed(1)}`, name);
+        return new Option(`${name} / ${formatGradeValue(name)}`, name);
     }
 
     // Without a grade: back to the first option. A saved grade of the other scale

@@ -171,6 +171,8 @@ body {
     gap: 8px;
 }
 
+.grade-scale { flex-direction: column; }
+
 .grade-scale [aria-pressed="true"] {
     border-color: var(--accent);
     background: var(--accent-soft);

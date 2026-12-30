@@ -24,6 +24,12 @@ Artı/eksi kullanan okullar (örn. Sabancı) için Ayarlar → Grade Scale → `
 |---|----|----|---|----|----|---|----|----|---|---|
 | 4.0 | 3.7 | 3.3 | 3.0 | 2.7 | 2.3 | 2.0 | 1.7 | 1.3 | 1.0 | 0.0 |
 
+Ara notlu çift harf kullanan okullar (örn. İTÜ) için `AA, BA+, BA`:
+
+| AA | BA+ | BA | BB+ | BB | CB+ | CB | CC+ | CC | DC+ | DC | DD+ | DD | FF | VF |
+|----|-----|----|-----|----|-----|----|-----|----|-----|----|-----|----|----|----|
+| 4.0 | 3.75 | 3.5 | 3.25 | 3.0 | 2.75 | 2.5 | 2.25 | 2.0 | 1.75 | 1.5 | 1.25 | 1.0 | 0.0 | 0.0 |
+
 Sistemi değiştirmek kayıtlı dersleri değiştirmez.
 
 ## Çalıştırma
