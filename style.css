@@ -124,6 +124,9 @@ body {
     font-family: var(--font);
 }
 
+#btn-import { right: 68px; }
+.btn-settings:disabled { opacity: 0.5; cursor: progress; }
+
 .btn-settings:hover { color: var(--accent); border-color: var(--accent); }
 .btn-settings.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 

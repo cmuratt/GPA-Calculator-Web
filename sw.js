@@ -3,12 +3,13 @@
 // Offline support with network-first strategy
 // ============================================
 
-const CACHE_NAME = 'gpa-calc-v15';
+const CACHE_NAME = 'gpa-calc-v16';
 const ASSETS = [
     './',
     './index.html',
     './style.css',
     './app.js',
+    './transcript.js',
     './manifest.json',
     './icons/icon-192.png',
     './icons/icon-512.png'

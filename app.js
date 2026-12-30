@@ -558,6 +558,82 @@ class App {
         });
     }
 
+    // ── Transcript Import ──
+    async importTranscript(input) {
+        const file = input.files[0];
+        if (!file) return;
+
+        this._closeSettings();
+        const btn = document.getElementById('btn-import');
+        btn.disabled = true;
+        this._showToast('Reading transcript...');
+        let transcript;
+        try {
+            transcript = await readTranscript(file);
+        } catch (e) {
+            console.error('Error reading transcript:', e);
+            this._showToast('Import failed', 'error');
+            this._openConfirm('Import Failed', e instanceof TranscriptError
+                ? e.message : 'Something went wrong while reading this PDF.', () => {});
+            return;
+        } finally {
+            btn.disabled = false;
+            input.value = '';  // allow picking the same file again
+        }
+
+        const courses = transcript.semesters.reduce((sum, s) => sum + s.courses.length, 0);
+        const notes = [`Found ${courses} courses in ${transcript.semesters.length} semesters.`];
+        if (!transcript.verified) {
+            notes.push('The GPA could not be confirmed with the one on the transcript, so please check the courses afterwards.');
+        }
+        const hasData = this.manager.getSemesterNames().length > 0;
+        if (hasData) notes.push('They will replace your current semesters.');
+
+        this._dismissUndo();
+        if (transcript.verified && !hasData) {
+            this._applyTranscript(transcript, courses);
+        } else {
+            this._openConfirm('Import Transcript?', notes.join(' '), () => this._applyTranscript(transcript, courses));
+        }
+    }
+
+    _applyTranscript(transcript, count) {
+        const undoCourses = this._createUndo();
+        const previous = this.manager.getSnapshot();
+        const previousScale = this.gradeScale;
+        const previousCustom = GRADE_SCALES.custom ?? null;
+
+        // Only the last attempt of a course counts
+        const semesters = new Map();
+        const latest = new Map();
+        for (const { name, courses } of transcript.semesters) {
+            semesters.set(name, courses.map(({ code, credit, letterGrade }) => {
+                const course = new Course(code, credit, letterGrade);
+                const earlier = latest.get(courseKey(code));
+                if (earlier) earlier.retaken = true;
+                latest.set(courseKey(code), course);
+                return course;
+            }));
+        }
+        this.manager.restoreSnapshot(semesters);
+        if (!this.manager.saveData()) {
+            this.manager.restoreSnapshot(previous);
+            this._showToast('Could not save the courses!', 'error');
+            return;
+        }
+        if (transcript.customScale) this._setCustomScale(transcript.customScale);
+        this.setGradeScale(transcript.scale);
+
+        this.currentSemester = [...semesters.keys()].pop();
+        this.showProfileScreen();
+        const gpa = this.manager.calculateTotalCGPA().toFixed(2);
+        this._showToast(`${count} courses added, GPA ${gpa}`, 'success', () => {
+            this._setCustomScale(previousCustom);
+            this.setGradeScale(previousScale);
+            undoCourses();
+        });
+    }
+
     // ── Scenario Mode ──
     toggleScenario() {
         const checkbox = document.getElementById('scenario-checkbox');
